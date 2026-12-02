@@ -229,3 +229,17 @@ describe("past champions", () => {
     }
   });
 });
+
+describe("a loss review", () => {
+  it("is given for a lost match, once, and refused for a win", async () => {
+    saved({ force: "lose" });
+    const lostId = (await title()).id;
+    const r = await go(api.getReview(lostId));
+    expect(r.areas).toHaveLength(6);
+    expect(r.unspent).toBeGreaterThanOrEqual(0);
+    expect(await go(api.getReview(lostId))).toBe(r);
+    saved({ force: "win" });
+    expect(await code(api.getReview((await title()).id))).toBe("notFound");
+    expect(await code(api.getReview("nope"))).toBe("notFound");
+  });
+});

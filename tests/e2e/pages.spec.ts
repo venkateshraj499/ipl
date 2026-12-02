@@ -17,6 +17,7 @@ for (const size of sizes) {
     test(`${name} on ${size}`, async ({ page }) => {
       const errors = await open(page, url, { ...opts, size });
       await expect(page.getByRole("heading", { level: 1, name: h1, exact: true })).toBeVisible();
+      if (url === "/result/sample-2") await expect(page.getByRole("heading", { name: "What to change" })).toBeVisible({ timeout: 20_000 });
       await check(page, errors);
       await page.screenshot({ path: `test-results/${name.replaceAll(" ", "-")}-${size}.png`, fullPage: true });
     });

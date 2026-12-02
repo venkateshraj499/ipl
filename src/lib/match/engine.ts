@@ -1,7 +1,7 @@
 import simJson from "@/data/sim.json";
 import { shortNames } from "@/lib/names";
 import { OVERS, phaseOf } from "@/lib/rules/lineup";
-import type { Ball, BallEvent, Decision, DecisionPoint, InningsLog, InningsScore, MatchLog, MatchResult, Player, Side, TeamSheet, Wicket } from "@/lib/types";
+import type { Ball, BallEvent, Decision, DecisionPoint, InningsLog, InningsScore, Lineup, MatchLog, MatchResult, Player, Side, TeamSheet, Wicket } from "@/lib/types";
 import { describe } from "./commentary";
 import { ballRng } from "./rng";
 import { applyBowler, batPoint, BOWL_PLAN, bowlPoint, INTENT, isPoint, SET_BATTER, type Situation } from "./tactics";
@@ -273,6 +273,15 @@ export function playMatch({ seed, champion, challenger, battingFirst, players, t
     if (x.score.runs !== y.score.runs) return finish(x.score.runs > y.score.runs ? lead : other(lead), "Super Over");
     lead = other(lead);
   }
+}
+
+/** One first innings with the recommended calls, for measuring how strong a batting side is against a bowling side. */
+export function firstInnings(seed: number, batting: Lineup, field: Lineup, players: Player[]): InningsScore {
+  const squad: Squad = new Map(players.map((p) => [p.id, p]));
+  return playInnings({
+    seed, index: 0, batting: "challenger", squad, names: new Map(), order: batting.order, overs: field.overs, fielders: field.order,
+    candidates: field.order.filter((id) => squad.get(id)!.bowl !== null), maxWickets: 10, target: null, superOver: false, control: null,
+  }).score;
 }
 
 /** The same match with every remaining call made for the user. */

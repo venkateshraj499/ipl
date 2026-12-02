@@ -118,6 +118,29 @@ export type Match = {
   defencesBefore: number;
 };
 
+export type ReviewAreaId = "top" | "middle" | "lower" | "powerplay" | "middleOvers" | "death";
+/** One part of the loser's XI against the same part of the winner's. */
+export type ReviewArea = {
+  id: ReviewAreaId;
+  /** Runs a match this part is worth against theirs. Negative when theirs is better. */
+  runs: number;
+  /** Average rating, and the lowest-rated player in the loser's part. */
+  yours: number;
+  theirs: number;
+  weakest: { id: string; rating: number };
+};
+/** Why the challenger lost, measured by replaying the two teams many times. */
+export type LossReview = {
+  /** Share of matches this XI would win against that one, 0 to 1. */
+  winChance: number;
+  /** The first innings against what that side usually makes batting first in this match-up. */
+  par: { side: Side; made: number; usual: number };
+  areas: ReviewArea[];
+  /** Runs a match that auto-arrange would add to this batting order and bowling plan. */
+  lineup: { batting: number; bowling: number };
+  unspent: number;
+};
+
 export type MatchSummary = { id: string; kind: MatchKind; opponent: string; myScore: string; theirScore: string; margin: string; outcome: MatchOutcome; at: number };
 
 export type Reign = {

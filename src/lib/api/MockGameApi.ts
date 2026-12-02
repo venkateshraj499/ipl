@@ -1,11 +1,12 @@
 import { playMatch, playOut, type MatchInput } from "@/lib/match/engine";
+import { reviewLoss } from "@/lib/match/review";
 import { rng } from "@/lib/match/rng";
 import { scoreText } from "@/lib/match/summary";
 import { catalogue, championXIs } from "@/lib/mock/catalogue";
 import { ARJUN, netsTeam, pastDates, pastReigns, playersOf, sampleMatches } from "@/lib/mock/fixtures";
 import { autoLineup, lineupIssues, reconcile } from "@/lib/rules/lineup";
 import { fillXI, teamIssues } from "@/lib/rules/team";
-import type { BuildState, Challenge, Champion, Coin, Decision, HomeState, Lineup, Match, MatchKind, MatchLog, MatchMode, MatchOutcome, MatchSummary, Opponent, PracticeTeam, Profile, Reign, Side, TeamSheet } from "@/lib/types";
+import type { BuildState, Challenge, Champion, Coin, Decision, HomeState, Lineup, LossReview, Match, MatchKind, MatchLog, MatchMode, MatchOutcome, MatchSummary, Opponent, PracticeTeam, Profile, Reign, Side, TeamSheet } from "@/lib/types";
 import { GameError, type GameApi } from "./GameApi";
 
 export const scenarios = {
@@ -246,6 +247,8 @@ const allMatches = (s: Saved, now: number) => [...(s.matches ?? []), ...(s.viewe
 
 export class MockGameApi implements GameApi {
   private listeners = new Set<() => void>();
+  /** Finished matches never change, so each is worked out once. */
+  private reviews = new Map<string, Promise<LossReview>>();
 
   private write(s: Saved) {
     try {
@@ -392,6 +395,24 @@ export class MockGameApi implements GameApi {
       if (m.force === "tie" ? tied : !tied && won === (m.force === "win")) return { ...ready, seed };
     }
     return ready;
+  }
+
+  async getReview(id: string): Promise<LossReview> {
+    const m = this.find(await this.read(), id);
+    const log = logOf(m);
+    if (log?.result?.winner !== "champion") throw new GameError("notFound", "There’s nothing to review in this match.");
+    let review = this.reviews.get(id);
+    if (!review) {
+      let since = Date.now();
+      review = reviewLoss(inputOf(m), log, async () => {
+        if (Date.now() - since < 12) return;
+        await this.wait(0);
+        since = Date.now();
+      });
+      this.reviews.set(id, review);
+      review.catch(() => this.reviews.delete(id));
+    }
+    return review;
   }
 
   async callToss(id: string, call: Coin) {
