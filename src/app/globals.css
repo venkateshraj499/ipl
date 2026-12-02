@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+@theme {
+  --color-*: initial;
+  --color-ground: #0e1b17;
+  --color-board: #17291f;
+  --color-board-raised: #20362a;
+  --color-rule: #35493d;
+  --color-control: #71877a; /* 3:1 outline for interactive controls */
+  --color-chalk: #f3eddc;
+  --color-muted: #9db0a4;
+  --color-crown: #e8b23f; /* champion and title only */
+  --color-ball: #d8432f; /* challenger marks and large shapes */
+  --color-ball-fill: #b93425; /* behind chalk text */
+  --color-ball-fill-hover: #a52d20;
+  --color-ball-text: #f27a66; /* red text on dark */
+  --color-boundary: #5fbf7f;
+
+  --font-body: "Barlow", system-ui, sans-serif;
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --radius-*: initial;
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-full: 999px;
+}
+
+@layer base {
+  html { background: var(--color-ground); color-scheme: dark; }
+  body { color: var(--color-chalk); font-family: var(--font-body); font-variant-numeric: tabular-nums; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 600; line-height: 1.05; text-wrap: balance; }
+  button:not(:disabled) { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-chalk); outline-offset: 2px; }
+}
+
+@keyframes flip-in { from { transform: rotateX(-90deg); } to { transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+
+@keyframes moment { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes coin { from { transform: rotateY(0) translateY(0); } 50% { transform: rotateY(900deg) translateY(-5rem); } to { transform: rotateY(1800deg) translateY(0); } }
+@keyframes crown-drop { 0% { transform: translateY(-40vh) rotate(-14deg); opacity: 0; } 60% { transform: translateY(0) rotate(4deg); opacity: 1; } 80% { transform: translateY(-0.5rem) rotate(-2deg); } to { transform: none; } }
+@keyframes rise { from { opacity: 0; transform: translateY(1rem); } to { opacity: 1; transform: none; } }
+
+.moment-in { animation: moment 180ms ease-out; }
+.coin-flip { animation: coin 1200ms cubic-bezier(0.3, 0, 0.3, 1); }
+.crown-drop { animation: crown-drop 900ms cubic-bezier(0.3, 0.9, 0.4, 1) both; }
+.rise { animation: rise 420ms ease-out both; }
+.digit-flip { animation: flip-in 220ms ease-out; transform-origin: 50% 0; }
+.overlay-in { animation: fade-in 160ms ease-out; }
+.sheet-in { animation: sheet-up 240ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .digit-flip, .sheet-in, .moment-in, .coin-flip, .crown-drop, .rise { animation: fade-in 120ms linear; }
+}
+/* The Profile setting does the same without the system preference. */
+[data-reduced-motion] :is(.digit-flip, .sheet-in, .moment-in, .coin-flip, .crown-drop, .rise) { animation: fade-in 120ms linear; }

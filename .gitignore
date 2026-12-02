@@ -1,0 +1,11 @@
+node_modules
+.next
+out
+next-env.d.ts
+*.tsbuildinfo
+.env*
+test-results
+playwright-report
+.DS_Store
+.playwright-mcp
+pipeline/.cache

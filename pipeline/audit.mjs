@@ -1,0 +1,13 @@
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const a = Object.values(require("./.cache/attributes.json")), r = require("./.cache/raw.json");
+const t = (i, k) => (r[k][i] || []).reduce((s, x) => s + x.ph.reduce((q, p) => q + p[0], 0), 0);
+const c = a.filter((x) => t(x.id, "batting") >= 300 || t(x.id, "bowling") >= 240);
+const count = (k) => JSON.stringify(c.reduce((o, x) => ((o[x[k]] = (o[x[k]] || 0) + 1), o), {}));
+console.log("catalogue", c.length, "overseas", c.filter((x) => x.overseas).length, "sources", count("countrySource"));
+console.log("countries", count("country"));
+for (const x of c) if (x.flags.length) console.log(x.id, x.name, "|", x.country, "|", x.flags.join("; "));
+console.log("\nbowlers no style:", c.filter((x) => t(x.id, "bowling") >= 120 && !x.style).map((x) => x.id + " " + x.name).join(", "));
+console.log("\nkeepers:", c.filter((x) => x.keeper).map((x) => `${x.name}(${r.players[x.id].stumpings})`).join(", "));
+console.log("\nrenamed:", c.filter((x) => x.name.split(" ").at(-1).toLowerCase() !== x.cricsheetName.split(" ").at(-1).toLowerCase()).map((x) => x.cricsheetName + " -> " + x.name).join(", "));
+const dup = c.map((x) => x.name).filter((n, i, l) => l.indexOf(n) !== i); console.log("\nduplicate names:", dup.join(", ") || "none");

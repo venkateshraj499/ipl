@@ -1,0 +1,112 @@
+{
+ "reigns": [
+  {
+   "id": "house",
+   "teamName": "Best IPL XI",
+   "xi": [
+    "db584dad",
+    "ba607b88",
+    "c4487b84",
+    "4a8a2e3b",
+    "bd17b45f",
+    "2a2e6343",
+    "39a2dfa8",
+    "c8179c68",
+    "46a9bea1",
+    "acee4cc4",
+    "462411b3"
+   ],
+   "strength": 46
+  },
+  {
+   "id": "priya",
+   "teamName": "Priya’s Powerplay",
+   "xi": [
+    "dcce6f09",
+    "740742ef",
+    "1dc12ab9",
+    "93b4fc78",
+    "c3a96caf",
+    "d2a6c0e6",
+    "c03f1114",
+    "73ad96ed",
+    "5f547c8b",
+    "81c36ee9",
+    "2e81a32d"
+   ],
+   "strength": 44
+  },
+  {
+   "id": "dev",
+   "teamName": "Dev’s Spin Web",
+   "xi": [
+    "b17e2f24",
+    "0a476045",
+    "b4b99816",
+    "9d430b40",
+    "a757b0d8",
+    "bd17b45f",
+    "2a2e6343",
+    "39a2dfa8",
+    "c8179c68",
+    "46a9bea1",
+    "57ee1fde"
+   ],
+   "strength": 45
+  },
+  {
+   "id": "kabir",
+   "teamName": "Kabir’s Finishers",
+   "xi": [
+    "ba607b88",
+    "99b75528",
+    "4329fbb5",
+    "c3a96caf",
+    "26e5cabf",
+    "0994d0ae",
+    "73ad96ed",
+    "bbd41817",
+    "495d42a5",
+    "e938e1bc",
+    "a818c1be"
+   ],
+   "strength": 47
+  },
+  {
+   "id": "sana",
+   "teamName": "Sana’s Strikers",
+   "xi": [
+    "6c19c6e5",
+    "dcce6f09",
+    "bb345e0b",
+    "919a3be2",
+    "bd17b45f",
+    "fe93fd9d",
+    "39a2dfa8",
+    "e62dd25d",
+    "91a4a398",
+    "8d2c70ad",
+    "c8179c68"
+   ],
+   "strength": 44
+  }
+ ],
+ "nets": {
+  "id": "nets",
+  "teamName": "Nets XI",
+  "xi": [
+   "93b4fc78",
+   "c3a96caf",
+   "890946a0",
+   "26e5cabf",
+   "0994d0ae",
+   "73ad96ed",
+   "bd17b45f",
+   "39a2dfa8",
+   "9d80c5e1",
+   "c8179c68",
+   "46a9bea1"
+  ],
+  "strength": 19
+ }
+}

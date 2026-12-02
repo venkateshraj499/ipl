@@ -1,0 +1,212 @@
+export type Role = "BAT" | "WK" | "AR" | "BOWL";
+
+/** "." dot, "W" wicket, "wd" wide, "nb" no-ball (with runs hit off it), "b"/"lb" byes, or runs. */
+export type Ball = "." | "1" | "2" | "3" | "4" | "6" | "W" | "wd" | "nb" | "nb1" | "nb2" | "nb3" | "nb4" | "nb6" | "b" | "lb";
+
+export type PlayerSummary = {
+  id: string;
+  name: string;
+  role: Role;
+  country: string;
+  overseas: boolean;
+  priceCr: number;
+};
+
+export type Player = PlayerSummary & {
+  hand: "R" | "L";
+  keeper: boolean;
+  /** Bowling style, or null if they can't be used as a bowler. */
+  bowling: string | null;
+  partTime: boolean;
+  bat: number;
+  bowl: number | null;
+  /** Ratings for powerplay, middle overs, death overs. */
+  batPhase: number[];
+  bowlPhase: number[] | null;
+  position: number;
+  spot: string;
+  career: {
+    matches: number; from: number; to: number; seasons: number;
+    runs: number; balls: number; average: number | null; strikeRate: number | null;
+    wickets: number; overs: number; economy: number | null; bowlingAverage: number | null; awards: number;
+  };
+  strengths: string[];
+  weaknesses: string[];
+};
+
+/** The team you are building against. `id` is null for the current champion, otherwise a practice opponent. */
+export type Opponent = { id: string | null; name: string; teamName: string; xi: Player[] };
+
+export type BuildState = {
+  players: Player[];
+  opponent: Opponent;
+  draft: string[];
+  /** XIs this user lost title matches with, newest first. Empty for practice. */
+  lostXIs: string[][];
+  lineup: Lineup | null;
+};
+
+/** How an XI plays: batting order (11 ids) and who bowls each over (20 ids). */
+export type Lineup = { order: string[]; overs: string[] };
+
+export type Side = "champion" | "challenger";
+export type Coin = "heads" | "tails";
+export type TeamSheet = Lineup & { name: string };
+export type Wicket = { out: string; kind: "bowled" | "caught" | "lbw" | "stumped" | "run out"; fielder: string | null };
+
+export type BallEvent = {
+  /** 0-based over and the number of legal balls bowled in it once this ball is done. */
+  over: number;
+  legal: number;
+  striker: string;
+  nonStriker: string;
+  bowler: string;
+  ball: Ball;
+  /** Runs added to the total, and how many of them the batter hit. */
+  runs: number;
+  batRuns: number;
+  wicket: Wicket | null;
+  freeHit: boolean;
+  score: InningsScore;
+  /** Striker and non-striker for the next ball, or null when the innings is over. */
+  next: [string, string] | null;
+  text: string;
+  milestone: string | null;
+};
+export type InningsLog = { batting: Side; superOver: boolean; target: number | null; balls: BallEvent[]; score: InningsScore; complete: boolean };
+export type MatchResult = { winner: Side; margin: string; playerOfMatch: string };
+/** `result` is null while a tactical match is waiting on `pending`. */
+export type MatchLog = { innings: InningsLog[]; result: MatchResult | null; pending: DecisionPoint | null };
+
+export type Intent = "defend" | "balanced" | "attack";
+export type BowlPlan = "attack" | "contain" | "variation";
+export type Decision = { key: string; intent: Intent } | { key: string; bowler: string; plan: BowlPlan | null };
+type PointBase = { key: string; innings: number; over: number; superOver: boolean; situation: string };
+export type BatPoint = PointBase & { kind: "bat"; options: { intent: Intent; note: string }[]; recommended: { key: string; intent: Intent } };
+export type BowlPoint = PointBase & {
+  kind: "bowl";
+  bowlers: { id: string; left: number; note: string }[];
+  /** Empty when only the bowler is being chosen. */
+  plans: { plan: BowlPlan; note: string }[];
+  recommended: { key: string; bowler: string; plan: BowlPlan | null };
+};
+export type DecisionPoint = BatPoint | BowlPoint;
+
+export type MatchMode = "full" | "tactical";
+export type MatchKind = "title" | "practice";
+export type MatchOutcome = "won" | "lost" | "exhibition";
+export type Match = {
+  id: string;
+  kind: MatchKind;
+  mode: MatchMode;
+  /** The defending side. In practice this is the practice opponent. */
+  champion: TeamSheet;
+  challenger: TeamSheet;
+  players: Player[];
+  startedAt: number;
+  /** Practice opponent's id, or null for a title match. */
+  opponent: string | null;
+  stage: "call" | "choose" | "play";
+  toss: { call: Coin | null; face: Coin | null; winner: Side | null; choice: "bat" | "bowl" | null };
+  everyBowler: boolean;
+  log: MatchLog | null;
+  /** When a title result is confirmed (epoch ms). Set once play starts. */
+  settlesAt: number | null;
+  outcome: MatchOutcome | null;
+  /** Shield end after a title win, and the champion's defences before this match. */
+  shieldUntil: number | null;
+  defencesBefore: number;
+};
+
+export type MatchSummary = { id: string; kind: MatchKind; opponent: string; myScore: string; theirScore: string; margin: string; outcome: MatchOutcome; at: number };
+
+export type Reign = {
+  id: string;
+  name: string;
+  teamName: string;
+  xi: Player[];
+  defences: number;
+  from: number;
+  /** Null for the reigning champion. */
+  to: number | null;
+  tookFrom: string | null;
+  lostTo: string | null;
+  strength: number;
+};
+export type PracticeTeam = Opponent & { id: string; level: "Easy" | "Medium" | "Hard"; defences: number | null };
+
+export type Profile = {
+  now: number;
+  viewer: { name: string } | null;
+  titleWins: number;
+  bestReign: number;
+  played: number;
+  won: number;
+  history: MatchSummary[];
+  lastLostXI: Player[] | null;
+  attempts: Attempts;
+  /** Set while this user holds the crown. */
+  reign: { defences: number; since: number; protectedUntil: number | null } | null;
+};
+
+export type InningsScore = { runs: number; wickets: number; balls: number };
+
+export type Champion = {
+  name: string;
+  teamName: string;
+  xi: Player[];
+  defences: number;
+  /** Epoch ms. */
+  since: number;
+  /** Epoch ms while the new-champion shield is up, otherwise null. */
+  protectedUntil: number | null;
+};
+
+export type Challenge = {
+  id: string;
+  challenger: string;
+  champion: string;
+  challengerScore: string;
+  championScore: string;
+  outcome: "defended" | "dethroned";
+  margin: string;
+  at: number;
+};
+
+export type Attempts = { left: number; max: number; nextAt: number | null; adsLeft: number };
+
+export type HomeState = {
+  now: number;
+  viewer: { name: string } | null;
+  viewerIsChampion: boolean;
+  champion: Champion;
+  recent: Challenge[];
+  attempts: Attempts;
+  /** A title match this user has started and not finished. */
+  activeMatch: string | null;
+};
+
+export const formatOvers = (balls: number) => `${Math.floor(balls / 6)}.${balls % 6}`;
+export const formatPrice = (cr: number) => `₹${cr.toFixed(1)}cr`;
+
+export function formatAgo(at: number, now: number) {
+  const minutes = Math.max(0, Math.floor((now - at) / 60_000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hr ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} ${days === 1 ? "day" : "days"} ago`;
+}
+
+const day = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" });
+export const formatDay = (at: number) => day.format(at);
+
+/** How long a reign lasted: "45 min", "9 hours", "4 days". */
+export function formatHeld(ms: number) {
+  const n = (x: number, w: string) => `${x} ${w}${x === 1 ? "" : "s"}`;
+  const minutes = Math.max(1, Math.floor(ms / 60_000));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 48 ? n(hours, "hour") : n(Math.floor(hours / 24), "day");
+}
