@@ -66,7 +66,8 @@ const ids = new Set(catalogue.map((p) => p.id));
 if (ids.size !== catalogue.length) throw new Error("duplicate ids");
 for (const p of catalogue) if (!p.hand || !p.name || !(p.priceCr >= C.price.min && p.priceCr <= C.price.max)) throw new Error(`bad record ${p.name}`);
 
-// Champion XIs: iconic names chosen by hand, filled to a legal XI. Meera and Ravi beat Arjun, so they share no players with Arjun.
+// Champion XIs. Arjun's is the strongest XI found for ₹100cr, searched with the app's own match engine on 2026-12-03, and Meera's is the
+// strongest that shares no players with it. Search again if ratings or prices change. Ravi's is iconic names. Meera and Ravi beat Arjun.
 const cost = (xi: string[]) => sum(xi.map((i) => price[i]!));
 const idOf = (n: string) => { const p = catalogue.find((x) => x.name === n); if (!p) throw new Error(`no player ${n}`); return p.id; };
 function fill(names: string[], avoid: string[]) {
@@ -83,12 +84,16 @@ function fill(names: string[], avoid: string[]) {
   }
   return xi.sort((x, y) => position(x) - position(y));
 }
-const arjun = fill(["Sachin Tendulkar", "Rohit Sharma", "Suresh Raina", "Yuvraj Singh", "MS Dhoni", "Hardik Pandya", "Shane Warne", "Anil Kumble", "Praveen Kumar", "Mohammed Shami", "Lasith Malinga"], []);
+const arjun = fill(["Robin Uthappa", "Sunil Narine", "Suryakumar Yadav", "Dewald Brevis", "Dinesh Karthik", "MS Dhoni", "Shahbaz Ahmed", "Rashid Khan", "Jofra Archer", "Bhuvneshwar Kumar", "Anshul Kamboj"], []);
 const champions: Record<string, string[]> = {
   arjun,
-  meera: fill(["Chris Gayle", "Virat Kohli", "AB de Villiers", "Rahul Dravid", "Irfan Pathan", "Mohammed Siraj", "Shardul Thakur", "Ishant Sharma", "Mitchell Johnson"], arjun),
+  meera: fill(["KL Rahul", "Parthiv Patel", "Virat Kohli", "Rishabh Pant", "Venugopal Rao", "Tristan Stubbs", "Ravichandran Ashwin", "Amit Mishra", "Trent Boult", "Ashish Nehra", "Mustafizur Rahman"], arjun),
   ravi: fill(["Virender Sehwag", "Gautam Gambhir", "Faf du Plessis", "Rishabh Pant", "Andre Russell", "Jasprit Bumrah", "Irfan Pathan", "Ishant Sharma"], arjun),
 };
+for (const [k, xi] of Object.entries(champions)) {
+  if (cost(xi) > C.price.budget || xi.filter((i) => attrs[i]!.overseas).length > 4 || !xi.some((i) => attrs[i]!.keeper) || xi.filter(canBowl).length < 5) throw new Error(`${k}'s XI is not legal`);
+  if (k !== "arjun" && xi.some((i) => arjun.includes(i))) throw new Error(`${k} shares a player with arjun`);
+}
 const strong = readJson<{ champ: string[] }>(at("balance.json")).champ;
 const T = makeTeam(strong.map((i) => players.get(i)!));
 

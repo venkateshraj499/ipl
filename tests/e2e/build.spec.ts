@@ -95,10 +95,10 @@ test("the overseas limit blocks a fifth with a reason", async ({ page }) => {
 test("the budget blocks with a reason", async ({ page }) => {
   await page.setViewportSize(DESKTOP);
   await open(page);
-  for (const n of ["Chris Gayle", "Virat Kohli", "David Warner", "Sunil Narine"]) await add(page, n);
-  await add(page, "KL Rahul"); // 87cr spent, 13cr left for six
+  for (const n of ["Chris Gayle", "Virat Kohli", "David Warner", "Shane Watson"]) await add(page, n);
+  await add(page, "KL Rahul"); // 86cr spent, 14cr left for six
   await search(page, "AB de Villiers");
-  await expect(page.getByText("₹2.0cr over your budget")).toBeVisible();
+  await expect(page.getByText("₹1.0cr over your budget")).toBeVisible();
   await search(page, "Umesh Yadav");
   await expect(page.getByText("Leaves too little for your other 5 players")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add Umesh Yadav" })).toHaveCount(0);

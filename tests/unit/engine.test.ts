@@ -185,3 +185,20 @@ describe("any legal XI", () => {
     }
   });
 });
+
+describe("the champion", () => {
+  // Auto-picked challengers who can't use the champion's players. Around 50% would mean a champion no better than they are.
+  it.each([["Arjun", championXIs.arjun, 45], ["Meera", championXIs.meera, 49.5]] as const)("%s is hard to beat", (name, xi, most) => {
+    const locked = new Set(xi.map((p) => p.id));
+    let wins = 0, n = 0;
+    for (let t = 0; t < 20; t++) {
+      const mine = fillXI([], catalogue, { locked, lostXIs: [] }, rng(t + 70))!;
+      for (let k = 0; k < 150; k++, n++) {
+        const log = playMatch({ seed: Math.imul(t * 1000 + k + 1, 2654435761) >>> 0, battingFirst: k % 2 ? "champion" : "challenger", players: [...xi, ...mine], champion: sheet(name, xi), challenger: sheet("Me", mine), tactics: null });
+        if (log.result!.winner === "challenger") wins++;
+      }
+    }
+    expect((100 * wins) / n).toBeLessThan(most);
+    expect((100 * wins) / n).toBeGreaterThan(25);
+  }, 60_000);
+});
