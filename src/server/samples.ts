@@ -10,7 +10,7 @@ import { ARJUN, pastDates, pastReigns } from "@/lib/starters";
 import type { Sql } from "./db";
 import { ballSeed, teamName } from "./game";
 
-// Made-up people and challenges, so a new game doesn't look empty. Each match is really played out, then kept if Arjun won it.
+// Made-up people and challenges, so a new game doesn't look empty. Each match is really played out by the engine, then kept if Arjun won it.
 // Every id starts with SAMPLE, so they can be told apart and removed: see supabase/remove-samples.sql.
 
 export const SAMPLE = "5a3b1e00-0000-4000-8000-";
@@ -19,15 +19,13 @@ const sampleId = (n: number) => SAMPLE + String(n).padStart(12, "0");
 const CHALLENGES: [string, number][] = [["Kiran", 24], ["Meera", 97], ["Sana", 263], ["Farhan", 548], ["Zoya", 1012], ["Priya", 1580], ["Nikhil", 2275], ["Ananya", 2830]];
 const MIN = 60_000;
 
-/** Resets the starting champions to their current teams and adds the sample records. Only for a game nobody has played yet. */
+/** Resets the starting champions to their current teams and adds the sample records, or makes them again. Only for a game nobody has played yet. */
 export async function addSamples(sql: Sql): Promise<{ challenges: number }> {
   return sql.begin(async (tx) => {
     const [real] = await tx`select 1 from matches where not starts_with(id::text, ${SAMPLE}) limit 1`;
     if (real) throw new Error("Real matches have been played, so samples can't be added.");
     const [reign] = await tx<{ id: string; user_id: string | null }[]>`select id, user_id from reigns where ended_at is null`;
     if (reign?.id !== "arjun" || reign.user_id) throw new Error("Arjun isn't champion, so samples can't be added.");
-    const [done] = await tx`select 1 from matches limit 1`;
-    if (done) throw new Error("The samples are already there. Remove them first.");
 
     const now = Date.now();
     const since = now - ARJUN.hours * 60 * MIN;
@@ -50,24 +48,26 @@ export async function addSamples(sql: Sql): Promise<{ challenges: number }> {
         playedAt: startedAt + MIN, outcome: "lost", settledAt, shieldUntil: null, defencesBefore: CHALLENGES.length - 1 - k,
       }));
       const { m, log, secret } = played, s = scores(log);
-      await tx`insert into users (id, name, created_at) values (${id}, ${name}, ${new Date(startedAt - 20 * MIN)})`;
-      await tx`
-        insert into matches (id, user_id, reign_id, mode, secret, champion_name, champion_order, champion_overs, challenger_name, team_name, challenger_order, challenger_overs, defences_before,
-          face, call, toss_winner, batting_first, started_at, played_at, due_at, winner, champion_score, challenger_score, margin, log, outcome, settled_at)
-        values (${id}, ${id}, 'arjun', 'full', ${secret}, ${m.champion.name}, ${champion.order}, ${champion.overs}, ${name}, ${m.teamName}, ${l.order}, ${l.overs}, ${m.defencesBefore},
-          ${m.face}, ${m.call}, ${m.tossWinner}, ${m.battingFirst}, ${new Date(startedAt)}, ${new Date(m.playedAt!)}, ${new Date(Math.min(m.playedAt! + MATCH_WINDOW, settledAt))}, ${log.result!.winner},
-          ${s.theirs}, ${s.mine}, ${log.result!.margin}, ${tx.json(log as unknown as postgres.JSONValue)}, 'lost', ${new Date(settledAt)})`;
+      const row = {
+        user_id: id, reign_id: "arjun", mode: m.mode, secret, champion_name: m.champion.name, champion_order: champion.order, champion_overs: champion.overs,
+        challenger_name: name, team_name: m.teamName, challenger_order: l.order, challenger_overs: l.overs, defences_before: m.defencesBefore,
+        face: m.face, call: m.call, toss_winner: m.tossWinner, batting_first: m.battingFirst, started_at: new Date(startedAt), played_at: new Date(m.playedAt!),
+        due_at: new Date(Math.min(m.playedAt! + MATCH_WINDOW, settledAt)), winner: log.result!.winner, champion_score: s.theirs, challenger_score: s.mine, margin: log.result!.margin,
+        log: tx.json(log as unknown as postgres.JSONValue), outcome: m.outcome, settled_at: new Date(settledAt),
+      };
+      await tx`insert into users (id, name, created_at) values (${id}, ${name}, ${new Date(startedAt - 20 * MIN)}) on conflict (id) do update set name = excluded.name, created_at = excluded.created_at`;
+      await tx`insert into matches ${tx({ id, ...row })} on conflict (id) do update set ${tx(row)}`;
     }
     return { challenges: CHALLENGES.length };
   });
 }
 
-/** Plays the match with one secret after another until the champion wins. */
+/** Plays the match with one secret after another until the champion wins an ordinary-looking game. */
 function replay(id: string, match: (secret: Buffer) => StoredMatch) {
   for (let k = 0; ; k++) {
     const secret = createHash("sha256").update(`${id}:${k}`).digest();
     const m = match(secret);
     const log = playMatch(inputOf(m));
-    if (log.result!.winner === "champion") return { m, log, secret };
+    if (log.result!.winner === "champion" && log.innings.every((i) => i.score.runs >= 120)) return { m, log, secret };
   }
 }

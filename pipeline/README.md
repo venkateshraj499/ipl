@@ -22,6 +22,8 @@
 ## Prices
 Runs added above a replacement player in simulated innings, mapped to ₹2–18cr. All tunable numbers are in `config.ts`.
 
+`spread` in `config.ts` puts back the gap between good and weak players that shrinking ratings towards average takes out. It is set from real strike, economy and wicket rates, and the match engine uses the same numbers. After changing it, or any rating or price, search for new champion XIs: run steps 5 and 6, then `node pipeline/7-export.ts --data-only`, search, put the names into `7-export.ts` and run it in full.
+
 `sim.ts` sets prices. The match engine (`src/lib/match/engine.ts`) plays from the same probabilities.
 
 ## Champions

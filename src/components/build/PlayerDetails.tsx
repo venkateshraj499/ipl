@@ -1,8 +1,10 @@
 import { roleName } from "@/components/game/PlayerCard";
+import { barFill, Rating, ratingColour } from "@/components/game/Rating";
 import { Button } from "@/components/ui/Button";
 import { Meter } from "@/components/ui/Meter";
 import { Sheet } from "@/components/ui/Sheet";
 import type { Availability } from "@/lib/rules/team";
+import { ratingsOf, tierOf } from "@/lib/tiers";
 import { formatPrice, type Player } from "@/lib/types";
 
 const PHASES = ["Powerplay", "Middle overs", "Death overs"];
@@ -11,8 +13,8 @@ function Phases({ title, overall, phase }: { title: string; overall: number; pha
   return (
     <section className="flex flex-col gap-2">
       <h3 className="text-xl">{title}</h3>
-      <Meter label="Overall" value={overall} />
-      {PHASES.map((n, i) => <Meter key={n} label={n} value={phase[i]!} />)}
+      <Meter label="Overall" value={overall} fill={barFill[tierOf(overall)]} />
+      {PHASES.map((n, i) => <Meter key={n} label={n} value={phase[i]!} fill={barFill[tierOf(phase[i]!)]} />)}
     </section>
   );
 }
@@ -42,7 +44,10 @@ export function PlayerDetails({ player: p, opponent = "the champion", availabili
     >
       <div className="flex flex-col gap-6">
         <div className="flex items-center justify-between gap-4">
-          <span className="font-display text-4xl font-bold">{formatPrice(p.priceCr)}</span>
+          <div className="flex items-center gap-3">
+            {ratingsOf(p).map((r) => <Rating key={r.label} {...r} />)}
+            <span className={`font-display text-4xl font-bold ${ratingColour(ratingsOf(p)[0]!.value)}`}>{formatPrice(p.priceCr)}</span>
+          </div>
           {a?.state === "open" && <Button onClick={() => onToggle?.(p)}>Add to XI</Button>}
           {a?.state === "picked" && <Button variant="secondary" onClick={() => onToggle?.(p)}>Remove from XI</Button>}
           {a?.state === "champion" && <span className="text-right text-crown">In {opponent}’s XI</span>}

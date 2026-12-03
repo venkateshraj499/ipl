@@ -15,6 +15,20 @@
   --color-ball-fill-hover: #a52d20;
   --color-ball-text: #f27a66; /* red text on dark */
   --color-boundary: #5fbf7f;
+  /* Ratings, and the price beside them: 90s gold, 80s lilac, 70s green, 60s and below grey. */
+  --color-top: #ffcf5c;
+  --color-elite: #c9b0ff;
+  --color-star: #74cf93;
+  --color-solid: #b9c4bc;
+  --color-squad: #8fa196;
+  --color-top-ink: #7d5200; /* the same three on paper */
+  --color-elite-ink: #6233b5;
+  --color-star-ink: #1b6a3a;
+  /* Paper is always your team. */
+  --color-paper: #f3eddc;
+  --color-paper-rule: #cfc7b0;
+  --color-ink: #0e1b17;
+  --color-ink-muted: #55635b;
 
   --font-body: "Barlow", system-ui, sans-serif;
   --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
@@ -30,6 +44,8 @@
   h1, h2, h3 { font-family: var(--font-display); font-weight: 600; line-height: 1.05; text-wrap: balance; }
   button:not(:disabled) { cursor: pointer; }
   :focus-visible { outline: 3px solid var(--color-chalk); outline-offset: 2px; }
+  .paper { background: var(--color-paper); color: var(--color-ink); color-scheme: light; }
+  .paper :focus-visible { outline-color: var(--color-ink); outline-offset: -3px; }
 }
 
 @keyframes flip-in { from { transform: rotateX(-90deg); } to { transform: none; } }

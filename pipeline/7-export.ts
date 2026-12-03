@@ -45,6 +45,24 @@ function traits(i: string) {
   return { good, weak };
 }
 
+// The batting and bowling scales each have the same middle, but the best bowlers stand further from theirs than the best batters do, so equal ranks
+// had unequal numbers: the fifth-best bowler showed above the best batter. Shown batting ratings are stretched at the top so the same place among
+// batters and among bowlers gets about the same number. Only what's shown changes. Prices and matches don't use it.
+const shown = (z: number) => 62 + 10.5 * z;
+const best = (d: "bat" | "bowl") => pool.filter((i) => R[d][i]!.n >= (d === "bat" ? C.eligibility.minBallsFaced : C.eligibility.minBallsBowled)).map((i) => shown(R[d][i]!.z)).sort((x, y) => y - x);
+const bats = best("bat"), bowlsBest = best("bowl");
+const knots = [20, 14, 10, 7, 5, 4, 3, 2, 1].map((rank) => [bats[rank - 1]!, Math.min(99, bowlsBest[rank - 1]!)] as const);
+const base = knots[0]![0];
+function batShown(x: number): number {
+  if (x <= base) return Math.round(Math.max(20, x));
+  const line: (readonly [number, number])[] = [[base, base], ...knots.slice(1)];
+  for (let k = 1; k < line.length; k++) {
+    const [x0, y0] = line[k - 1]!, [x1, y1] = line[k]!;
+    if (x <= x1) return Math.round(y0 + ((y1 - y0) * (x - x0)) / (x1 - x0));
+  }
+  return 99;
+}
+
 const catalogue = pool.map((i) => {
   const a = attrs[i]!, p = raw.players[i]!, b = R.bat[i]!, w = R.bowl[i]!;
   const [bf, br, bo] = tot(raw.batting[i]), [wb, wr, ww] = tot(raw.bowling[i]);
@@ -55,7 +73,7 @@ const catalogue = pool.map((i) => {
   return {
     id: i, name: a.name, role: role[i]!, country: a.country, overseas: a.overseas, hand: a.hand, keeper: a.keeper,
     bowling: bowls ? a.style!.label : null, partTime, priceCr: price[i]!,
-    bat: b.rating, bowl: bowls ? w.rating : null, batPhase: b.phaseRating, bowlPhase: bowls ? w.phaseRating : null,
+    bat: batShown(shown(b.z)), bowl: bowls ? w.rating : null, batPhase: b.phaseRating.map(batShown), bowlPhase: bowls ? w.phaseRating : null,
     position: r1(pos), spot: pos <= 2.6 ? "Opener" : pos <= 4.4 ? "Top order" : pos <= 6 ? "Middle order" : pos <= 7.6 ? "Finisher" : "Lower order",
     career: { matches: p.matches, from: Math.min(...p.seasons), to: Math.max(...p.seasons), seasons: p.seasons.length, runs: br, balls: bf, average: bo ? r1(br / bo) : null, strikeRate: bf ? r1((100 * br) / bf) : null, wickets: ww, overs: r1(wb / 6), economy: wb >= 60 ? r1((6 * wr) / wb) : null, bowlingAverage: ww >= 5 ? r1(wr / ww) : null, awards: p.potm },
     strengths: t.good, weaknesses: t.weak,
@@ -84,8 +102,8 @@ writeJson(join(ROOT, "..", "src", "data", "sim.json"), {
 // Enough to search for new champion XIs, when the ones below are out of date.
 if (process.argv.includes("--data-only")) process.exit();
 
-// Champion XIs. Arjun's is the strongest XI found for ₹100cr, searched with the app's own match engine on 2026-12-03, and Meera's is the
-// strongest that shares no players with it. Search again if ratings or prices change. Ravi's is iconic names. Meera and Ravi beat Arjun.
+// Champion XIs. Arjun's is the strongest XI found for ₹100cr, searched with the app's own match engine on 2026-12-03. Meera's is the one found that
+// beats it most often, without sharing a player. Search again if ratings or prices change. Ravi's is iconic names. Meera and Ravi beat Arjun.
 const cost = (xi: string[]) => sum(xi.map((i) => price[i]!));
 const idOf = (n: string) => { const p = catalogue.find((x) => x.name === n); if (!p) throw new Error(`no player ${n}`); return p.id; };
 function fill(names: string[], avoid: string[]) {
@@ -102,11 +120,11 @@ function fill(names: string[], avoid: string[]) {
   }
   return xi.sort((x, y) => position(x) - position(y));
 }
-const arjun = fill(["Robin Uthappa", "Sunil Narine", "Suryakumar Yadav", "Dewald Brevis", "Dinesh Karthik", "MS Dhoni", "Shahbaz Ahmed", "Rashid Khan", "Jofra Archer", "Bhuvneshwar Kumar", "Anshul Kamboj"], []);
+const arjun = fill(["Robin Uthappa", "Sunil Narine", "Manish Pandey", "Mahela Jayawardene", "Subramaniam Badrinath", "David Miller", "Washington Sundar", "Rinku Singh", "Jofra Archer", "Bhuvneshwar Kumar", "Jasprit Bumrah"], []);
 const champions: Record<string, string[]> = {
   arjun,
-  meera: fill(["KL Rahul", "Parthiv Patel", "Virat Kohli", "Rishabh Pant", "Venugopal Rao", "Tristan Stubbs", "Ravichandran Ashwin", "Amit Mishra", "Trent Boult", "Ashish Nehra", "Mustafizur Rahman"], arjun),
-  ravi: fill(["Virender Sehwag", "Gautam Gambhir", "Faf du Plessis", "Rishabh Pant", "Andre Russell", "Jasprit Bumrah", "Irfan Pathan", "Ishant Sharma"], arjun),
+  meera: fill(["Ruturaj Gaikwad", "Shubman Gill", "AB de Villiers", "Moeen Ali", "Naman Ojha", "Brad Hodge", "Kedar Jadhav", "Axar Patel", "Lasith Malinga", "Sandeep Sharma", "Yuzvendra Chahal"], arjun),
+  ravi: fill(["Virender Sehwag", "Gautam Gambhir", "Faf du Plessis", "Rishabh Pant", "Andre Russell", "Lasith Malinga", "Irfan Pathan", "Ishant Sharma"], arjun),
 };
 for (const [k, xi] of Object.entries(champions)) {
   if (cost(xi) > C.price.budget || xi.filter((i) => attrs[i]!.overseas).length > 4 || !xi.some((i) => attrs[i]!.keeper) || xi.filter(canBowl).length < 5) throw new Error(`${k}'s XI is not legal`);

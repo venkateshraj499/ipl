@@ -21,8 +21,8 @@ describe("auto lineup", () => {
   });
   it("gives the best death bowler the death overs", () => {
     const o = autoOvers(ravi);
-    const bumrah = ravi.find((p) => p.name === "Jasprit Bumrah")!;
-    expect(o.slice(15).filter((id) => id === bumrah.id).length).toBeGreaterThanOrEqual(2);
+    const best = ravi.filter((p) => p.bowlPhase && !p.partTime).sort((a, b) => b.bowlPhase![2]! - a.bowlPhase![2]!)[0]!;
+    expect(o.slice(15).filter((id) => id === best.id).length).toBeGreaterThanOrEqual(2);
   });
   it("puts openers at the top", () => {
     expect(autoLineup(ravi).order.slice(0, 2).sort()).toEqual(ravi.filter((p) => ["Virender Sehwag", "Gautam Gambhir"].includes(p.name)).map((p) => p.id).sort());

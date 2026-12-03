@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { PlayerCard } from "@/components/game/PlayerCard";
-import { RuleMeter } from "@/components/game/RuleMeter";
 import { SignInSheet } from "@/components/shell/SignInSheet";
 import { LoadError, LoadingRows, OpenMatch } from "@/components/ui/States";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -12,12 +11,14 @@ import { Sheet } from "@/components/ui/Sheet";
 import { Toast } from "@/components/ui/Toast";
 import { useBuild, useGame } from "@/lib/api/GameProvider";
 import { withVs } from "@/lib/routes";
+import { BANDS, bandOf, MARQUEE } from "@/lib/tiers";
 import { availability, changesNeeded, fillXI, RULES, tally, teamIssues, type RuleContext } from "@/lib/rules/team";
 import type { BuildState, HomeState, Player } from "@/lib/types";
 import { FilterFields, selectClass } from "./FilterFields";
 import { activeCount, applyFilters, NO_FILTERS, type Filters } from "./filters";
 import { PlayerDetails } from "./PlayerDetails";
 import { TeamPanel } from "./TeamPanel";
+import { TeamMessage, TeamStatus } from "./TeamStatus";
 
 const ROLES: [Filters["role"], string][] = [["ALL", "All"], ["BAT", "Batters"], ["WK", "Keepers"], ["AR", "All-rounders"], ["BOWL", "Bowlers"]];
 const PAGE = 30;
@@ -125,25 +126,33 @@ function BuilderReady({ home, build, vs }: { home: HomeState; build: BuildState;
     else router.push(next);
   }
 
-  const active = activeCount(filters);
-  const meter = (
-    <RuleMeter
-      rules={[
-        { label: "Left", value: `₹${t.left.toFixed(1)}`, state: t.left < 0 ? "broken" : t.count === RULES.size ? "met" : "pending" },
-        { label: "Players", value: `${t.count}/${RULES.size}`, state: t.count === RULES.size ? "met" : t.count > RULES.size ? "broken" : "pending" },
-        { label: "Overseas", value: `${t.overseas}/${RULES.overseas}`, state: t.overseas > RULES.overseas ? "broken" : t.count === RULES.size ? "met" : "pending" },
-        { label: "Keeper", value: `${t.keepers}/${RULES.keepers}`, state: t.keepers >= RULES.keepers ? "met" : "pending" },
-        { label: "Bowlers", value: `${t.bowlers}/${RULES.bowlers}`, state: t.bowlers >= RULES.bowlers ? "met" : "pending" },
-      ]}
-    />
+  const card = (p: Player, marquee: boolean, grouped: boolean) => (
+    <li key={p.id} className={marquee ? "last:odd:col-span-2" : undefined}>
+      <PlayerCard player={p} marquee={marquee} grouped={grouped} opponent={vs === null ? "the champion" : opponent.name} availability={availability(p, xi, ctx)} onToggle={() => toggle(p)} onOpen={() => setOpen(p)} />
+    </li>
   );
+  // Price order is split into bands, so the big names stand apart. Any other order is one plain list.
+  const page = shown.slice(0, limit);
+  const banded = !filters.query && (filters.sort === "price" || filters.sort === "cheap");
+  const groups = banded
+    ? (filters.sort === "price" ? BANDS : BANDS.toReversed()).map((b) => ({ name: b.name as string | null, range: b.range as string, marquee: b.from === MARQUEE, players: page.filter((p) => bandOf(p.priceCr) === b) })).filter((g) => g.players.length > 0)
+    : [{ name: null, range: "", marquee: false, players: page }];
+
+  const active = activeCount(filters);
+  const status = <TeamStatus xi={xi} />;
+  const message = <TeamMessage xi={xi} issues={issues} />;
+  const ready = issues.length === 0;
   const issueList = showIssues && issues.length > 0 && (
     <div data-issues tabIndex={-1} role="alert" className="rounded-md border border-ball-text bg-ground p-3">
       <p className="font-semibold">Before you continue</p>
       <ul className="mt-1 list-disc pl-5">{issues.map((i) => <li key={i}>{i}</li>)}</ul>
     </div>
   );
-  const panel = <TeamPanel xi={xi} opponent={opponent} onRemove={toggle} onOpen={setOpen} />;
+  const need = (role: Filters["role"]) => {
+    setXiSheet(false);
+    change({ ...NO_FILTERS, sort: filters.sort, role, available: true });
+  };
+  const panel = <TeamPanel xi={xi} opponent={opponent} onRemove={toggle} onOpen={setOpen} onNeed={need} />;
   const tools = (
     <div className="flex gap-2">
       <Button variant="secondary" compact className="flex-1" onClick={fill} disabled={t.count >= RULES.size || taken.length > 0}>{t.count ? "Fill the rest" : "Pick for me"}</Button>
@@ -152,9 +161,9 @@ function BuilderReady({ home, build, vs }: { home: HomeState; build: BuildState;
   );
 
   return (
-    <div className="pb-28 lg:pb-8">
-      <div className="flex flex-col gap-2 pb-4 pt-6">
-        <h1 className="text-4xl sm:text-5xl">Build your XI</h1>
+    <div className="pb-40 lg:pb-8">
+      <div className="flex flex-col gap-x-6 gap-y-1 pb-4 pt-5 lg:flex-row lg:items-baseline">
+        <h1 className="text-4xl lg:text-5xl">Build your XI</h1>
         <p className="text-muted">
           {vs === null ? `Pick 11 players to beat ${opponent.name}’s team. Everyone gets the same ₹${RULES.budget}cr.` : `Practice against ${opponent.teamName}. It’s free, and the crown isn’t at stake.`}
         </p>
@@ -175,7 +184,7 @@ function BuilderReady({ home, build, vs }: { home: HomeState; build: BuildState;
       )}
       {saveFailed && <p role="status" className="mb-4 text-ball-text">Your XI isn’t being saved on this device. It will be lost if you close the page.</p>}
 
-      <div className="sticky top-0 z-20 -mx-4 bg-ground px-4 py-2 sm:-mx-6 sm:px-6 lg:hidden">{meter}</div>
+      <div className="sticky top-0 z-20 -mx-4 bg-ground px-4 py-2 sm:-mx-6 sm:px-6 lg:hidden"><div className="paper rounded-md">{status}</div></div>
 
       <div className="grid gap-8 lg:grid-cols-[12rem_minmax(0,1fr)_22rem]">
         <aside aria-label="Filters" className="hidden lg:block">
@@ -186,7 +195,7 @@ function BuilderReady({ home, build, vs }: { home: HomeState; build: BuildState;
           </div>
         </aside>
 
-        <section aria-labelledby="players" className="min-w-0">
+        <section aria-labelledby="players" className="min-w-0 pt-2 lg:pt-0">
           <div className="flex flex-col gap-3 pb-3">
             <div className="flex gap-2">
               <label htmlFor="search" className="sr-only">Search players</label>
@@ -221,35 +230,41 @@ function BuilderReady({ home, build, vs }: { home: HomeState; build: BuildState;
               <Button variant="secondary" onClick={() => change({ ...NO_FILTERS, sort: filters.sort })}>Clear search and filters</Button>
             </div>
           ) : (
-            <ul className="flex flex-col gap-2">
-              {shown.slice(0, limit).map((p) => (
-                <li key={p.id}>
-                  <PlayerCard player={p} opponent={vs === null ? "the champion" : opponent.name} availability={availability(p, xi, ctx)} onToggle={() => toggle(p)} onOpen={() => setOpen(p)} />
-                </li>
+            <div className="flex flex-col gap-6">
+              {groups.map((g) => (
+                <div key={g.name ?? "all"}>
+                  {g.name && (
+                    <h3 className="mb-2 flex items-baseline gap-2 text-2xl">
+                      {g.name} <span className="font-body text-sm font-normal text-muted">{g.range}</span>
+                    </h3>
+                  )}
+                  <ul className={g.marquee ? "grid grid-cols-2 gap-2" : "flex flex-col gap-1.5"}>{g.players.map((p) => card(p, g.marquee, g.name !== null))}</ul>
+                </div>
               ))}
-            </ul>
+            </div>
           )}
           {shown.length > limit && <Button variant="secondary" full className="mt-3" onClick={() => setLimit(limit + PAGE)}>Show more ({shown.length - limit} left)</Button>}
         </section>
 
         <aside aria-label="Your team" className="hidden lg:block">
-          <div className="sticky top-4 flex flex-col gap-3">
-            {meter}
-            <div className="rounded-md bg-board">{panel}</div>
+          <div className="sticky top-2 flex max-h-[calc(100dvh-1rem)] flex-col gap-2">
+            <div className="paper min-h-32 overflow-y-auto rounded-md">{status}{panel}</div>
+            {message}
             {issueList}
-            <Button full onClick={proceed}>Continue</Button>
+            <Button full variant={ready ? "primary" : "secondary"} onClick={proceed}>Continue</Button>
             {tools}
           </div>
         </aside>
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-30 flex flex-col gap-2 border-t border-rule bg-board px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 lg:hidden">
+        {!showIssues && message}
         {issueList}
         <div className="flex gap-2">
           <Sheet open={xiSheet} onOpenChange={setXiSheet} trigger={<Button variant="secondary" className="flex-1">View XI ({t.count})</Button>} title="Your XI" description={`₹${t.left.toFixed(1)}cr left`}>
-            <div className="flex flex-col gap-3">{panel}{tools}</div>
+            <div className="flex flex-col gap-3"><div className="paper rounded-md">{panel}</div>{tools}</div>
           </Sheet>
-          <Button className="flex-1" onClick={proceed}>Continue</Button>
+          <Button variant={ready ? "primary" : "secondary"} className="flex-1" onClick={proceed}>Continue</Button>
         </div>
       </div>
 

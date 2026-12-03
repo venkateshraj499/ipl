@@ -9,3 +9,6 @@ playwright-report
 .DS_Store
 .playwright-mcp
 pipeline/.cache
+
+# Screenshots taken while checking the design
+/look/

@@ -20,20 +20,22 @@ function lost(mine: Player[], theirs: Player[], change: Partial<MatchInput> = {}
 }
 const review = (x: ReturnType<typeof lost>) => reviewLoss(x.input, x.log, pause);
 
-// The cheapest legal XI: ₹22cr of ₹100cr.
+// A legal XI of some of the cheapest players.
 const cheap = playersOf(["99d63244", "ad427b5c", "d4f9dbd4", "2e11c706", "b720a5d6", "e342e5fb", "fa463154", "66cf56a5", "2af1b6d2", "ea0cdc12", "0a67aec0"]);
 
 describe("a hopeless XI", () => {
   const match = lost(cheap, championXIs.meera);
   it("is told the truth about the gap, and that money was left over", async () => {
     const r = await review(match);
-    expect(r.winChance).toBeGreaterThan(0.02);
-    expect(r.winChance).toBeLessThan(0.13);
+    expect(r.winChance).toBeGreaterThan(0.002);
+    expect(r.winChance).toBeLessThan(0.06);
     expect(verdict(r, "Meera").title).toBe("Meera had a far stronger team");
-    expect(r.unspent).toBe(78);
+    const unspent = 100 - cheap.reduce((sum, p) => sum + p.priceCr, 0);
+    expect(unspent).toBeGreaterThan(75);
+    expect(r.unspent).toBe(unspent);
     const list = fixes(r, nameOf);
     expect(list[0]!.title).toBe("Spend more of your budget");
-    expect(list[0]!.text).toContain("₹78.0cr");
+    expect(list[0]!.text).toContain(`₹${unspent.toFixed(1)}cr`);
     expect(list.some((f) => f.title.startsWith("Strengthen your"))).toBe(true);
     // Gayle, Kohli and Dravid against Jadhav, Lalit Yadav and Pujara.
     const top = r.areas.find((a) => a.id === "top")!;
@@ -45,8 +47,8 @@ describe("a hopeless XI", () => {
   it("explains a lucky score", async () => {
     const r = await review(match);
     expect(r.par.side).toBe("challenger");
-    expect(r.par.usual).toBeGreaterThan(130);
-    expect(r.par.usual).toBeLessThan(152);
+    expect(r.par.usual).toBeGreaterThan(100);
+    expect(r.par.usual).toBeLessThan(140);
     expect(parText({ ...r, par: { side: "challenger", made: r.par.usual + 38, usual: r.par.usual } }, "Meera")).toContain("38 better than expected");
   });
 });

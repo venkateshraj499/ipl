@@ -84,24 +84,32 @@ test("champion's players are visible but locked", async ({ page }) => {
 test("the overseas limit blocks a fifth with a reason", async ({ page }) => {
   await page.setViewportSize(DESKTOP);
   await open(page);
-  for (const n of ["Dale Steyn", "Imran Tahir", "Mitchell Johnson", "Kumar Sangakkara"]) await add(page, n);
-  await search(page, "Trent Boult");
+  const abroad = catalogue.filter((p) => p.overseas && p.priceCr < 12 && !champions.arjun.includes(p.id)).slice(0, 5).map((p) => p.name);
+  for (const n of abroad.slice(0, 4)) await add(page, n);
+  await search(page, abroad[4]!);
   await expect(page.getByText("You already have 4 overseas players")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add Trent Boult" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Remove Dale Steyn from XI" }).click();
-  await expect(page.getByRole("button", { name: "Add Trent Boult" })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Add ${abroad[4]}` })).toHaveCount(0);
+  await page.getByRole("button", { name: `Remove ${abroad[0]} from XI` }).click();
+  await expect(page.getByRole("button", { name: `Add ${abroad[4]}` })).toBeVisible();
 });
 
 test("the budget blocks with a reason", async ({ page }) => {
   await page.setViewportSize(DESKTOP);
   await open(page);
-  for (const n of ["Chris Gayle", "Virat Kohli", "David Warner", "Shane Watson"]) await add(page, n);
-  await add(page, "KL Rahul"); // 86cr spent, 14cr left for six
-  await search(page, "AB de Villiers");
-  await expect(page.getByText("₹1.0cr over your budget")).toBeVisible();
-  await search(page, "Umesh Yadav");
-  await expect(page.getByText("Leaves too little for your other 5 players")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add Umesh Yadav" })).toHaveCount(0);
+  // The five dearest Indian players, then the dearest that still leaves ₹2cr each for the last five.
+  const free = catalogue.filter((p) => !champions.arjun.includes(p.id)).sort((x, y) => y.priceCr - x.priceCr);
+  const spare = free.filter((p) => !p.overseas);
+  const xi = spare.slice(0, 5);
+  const money = () => 100 - xi.reduce((s, p) => s + p.priceCr, 0);
+  xi.push(spare.find((p) => !xi.includes(p) && money() - p.priceCr >= 10)!);
+  for (const p of xi) await add(page, p.name);
+  const dear = free.find((p) => !xi.includes(p) && p.priceCr > money())!;
+  await search(page, dear.name);
+  await expect(page.getByText(`₹${(dear.priceCr - money()).toFixed(1)}cr over your budget`)).toBeVisible();
+  const tight = spare.find((p) => !xi.includes(p) && p.priceCr <= money() && money() - p.priceCr < 8)!;
+  await search(page, tight.name);
+  await expect(page.getByText("Leaves too little for your other 4 players")).toBeVisible();
+  await expect(page.getByRole("button", { name: `Add ${tight.name}` })).toHaveCount(0);
 });
 
 test("clear can be undone", async ({ page }) => {
@@ -135,9 +143,10 @@ test("filters, sort, no results and show more", async ({ page }) => {
 test("player details open, add, and return focus", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await open(page);
-  await search(page, "Jasprit Bumrah");
-  await page.getByRole("button", { name: /^Jasprit Bumrah ?, details$/ }).click();
-  const d = page.getByRole("dialog", { name: "Jasprit Bumrah" });
+  const bowler = catalogue.find((p) => p.role === "BOWL" && !champions.arjun.includes(p.id))!.name;
+  await search(page, bowler);
+  await page.getByRole("button", { name: new RegExp(`^${bowler} ?, details$`) }).click();
+  const d = page.getByRole("dialog", { name: bowler });
   await expect(d.getByRole("meter", { name: "Death overs" })).toBeVisible();
   await page.waitForTimeout(400);
   expect(await audit(page)).toEqual([]);

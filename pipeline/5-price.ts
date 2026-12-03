@@ -8,7 +8,7 @@ import { innings, plan, type SimPlayer } from "./sim.ts";
 
 const raw = readJson<Raw>(at("raw.json"));
 const attrs = readJson<Record<string, Attr>>(at("attributes.json"));
-export type Ratings = { bat: Record<string, Rated>; bowl: Record<string, Rated>; matchups: Record<string, { bat: Record<string, { n: number; v: number }>; bowl: Record<string, { n: number; v: number }> }> };
+export type Ratings = { bat: Record<string, Rated>; bowl: Record<string, Rated>; matchups: Record<string, { bat: Record<string, { n: number; v: number }>; bowl: Record<string, { n: number; v: number }> }>; refs: { bat: [number, number][]; bowl: [number, number][] } };
 const R = readJson<Ratings>(at("ratings.json"));
 
 export const groupOf = (a: Attr) => { const s = a.style; return !s ? null : s.kind === "pace" ? (s.arm === "L" ? "leftPace" : "rightPace") : /Leg|wrist/.test(s.label) ? "wristSpin" : s.arm === "L" ? "leftSpin" : "offSpin"; };
@@ -22,9 +22,11 @@ export const canBowl = (i: string) => (R.bowl[i]?.n ?? 0) >= C.eligibility.canBo
 
 export function simPlayer(i: string): SimPlayer {
   const b = R.bat[i]!, w = R.bowl[i]!, a = attrs[i]!;
-  const wider = (xs: number[], power: number) => xs.map((x) => x ** power);
-  const S = C.spread;
-  return { id: i, pos: position(i), hand: a.hand ?? "R", group: groupOf(a), canBowl: canBowl(i), batRun: wider(b.run, S.batRun), batWkt: wider(b.wkt, S.batWkt), bowlRun: wider(w.run, S.bowlRun), bowlWkt: wider(w.wkt, S.bowlWkt), bowlPhase: w.phase, vs: vals(R.matchups[i]!.bat), to: vals(R.matchups[i]!.bowl) };
+  const S = C.spread, per = [0, 1, 2];
+  const batRun = per.map((p) => b.run[p]! + (S.batRun * b.phase[p]!) / R.refs.bat[p]![0]);
+  const bowlRun = per.map((p) => w.run[p]! - (S.bowlRun * w.phase[p]!) / R.refs.bowl[p]![0]);
+  const bowlWkt = per.map((p) => clamp(w.wkt[p]! + (S.bowlWkt * w.phase[p]!) / (C.wicketCost[p]! * R.refs.bowl[p]![1]), 0.35, 2.6));
+  return { id: i, pos: position(i), hand: a.hand ?? "R", group: groupOf(a), canBowl: canBowl(i), batRun, batWkt: b.wkt, bowlRun, bowlWkt, bowlPhase: w.phase, vs: vals(R.matchups[i]!.bat), to: vals(R.matchups[i]!.bowl) };
 }
 export const players = new Map(pool.map((i) => [i, simPlayer(i)]));
 

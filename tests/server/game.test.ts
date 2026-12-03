@@ -381,7 +381,8 @@ describe("sample records", () => {
     expect(h.recent.every((r) => r.outcome === "defended" && r.at < h.now)).toBe(true);
     const { reigns } = await b.call<{ reigns: Reign[] }>("getReigns");
     for (const [k, r] of reigns.entries()) expect(r.to).toBe(k ? reigns[k - 1]!.from : null);
-    await expect(addSamples(sql)).rejects.toThrow("already there");
+    await addSamples(sql);
+    expect((await home(b)).champion.defences).toBe(8);
     const a = await browser(sql, "Asha");
     await result(sql, a, "champion");
     expect((await home(b)).champion.defences).toBe(9);

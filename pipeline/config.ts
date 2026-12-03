@@ -10,8 +10,9 @@ export const CONFIG = {
   phaseShrink: { bat: [4300, 2400, 470], bowl: [3400, 8500, 1500] },
   /** Same for an individual's record against a bowling type (bat) or batting hand (bowl). */
   matchupShrink: { bat: 2400, bowl: 1500 },
-  /** Ratings shrink towards average, which leaves players more alike than their careers. These powers put back the spread of real
-   *  strike rates, economy rates and wicket rates (measured on players with 150+ overs or 1,200+ balls). Dismissal rates needed none. */
-  spread: { batRun: 1.6, batWkt: 1, bowlRun: 1.8, bowlWkt: 1.3 },
+  /** Adds back a share of each player's whole rating (length of career included), so better players stand out more. With sampling luck removed, real
+   *  scoring rates are about 1.2 times as spread as the ratings; this makes them about 1.4, on purpose, so that a better team wins more often. Higher
+   *  values make scores unrealistic: at twice these, challengers averaged 133 against the best bowling. */
+  spread: { batRun: 0.45, bowlRun: 0.5, bowlWkt: 0.1 },
   price: { min: 2, max: 18, budget: 100, promotion: 0.4 },
 };

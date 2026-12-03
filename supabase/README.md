@@ -51,10 +51,12 @@ Settling takes a lock, so matches are settled one at a time in the order they fe
 
 | Name | What it is |
 |---|---|
-| `NEXT_PUBLIC_BACKEND` | `live` for the database, `mock` for a browser-only preview with state controls |
+| `NEXT_PUBLIC_BACKEND` | `live` for the database (also when missing), `mock` for a browser-only preview with state controls |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | For live updates. Safe to be public |
 | `DATABASE_URL` | The `game_server` login, through the transaction pooler |
 | `TEST_DATABASE_URL` | The `game_tester` login |
+
+On Vercel, add all of these except `TEST_DATABASE_URL` to the project's environment variables, then redeploy: the `NEXT_PUBLIC_` ones are fixed when the site is built. `vercel.json` runs the server in Mumbai, next to the database.
 
 To change a password: make a new one, run `alter role game_server password '…'` in the SQL editor, and update `.env.local`.
 
@@ -64,7 +66,7 @@ To change a password: make a new one, run `alter role game_server password '…'
 |---|---|
 | `npm run dev` | Runs the app |
 | `npm run db:seed` | Loads players and prices. Adds the starting champions only if there are none. Safe to repeat |
-| `npm run db:samples` | Adds sample people and challenges, and sets the starting champions to their current teams. Refuses once real matches exist |
+| `npm run db:samples` | Adds sample people and challenges, and sets the starting champions to their current teams. Safe to repeat, and refuses once real matches exist |
 | `npm test` | Rules and match engine |
 | `npm run e2e` | Every screen, on the mock |
 | `npm run test:server` | Game rules against the database |

@@ -6,17 +6,17 @@
    "xi": [
     "db584dad",
     "ba607b88",
+    "725529bc",
     "c4487b84",
     "4a8a2e3b",
+    "896d78ad",
     "bd17b45f",
-    "2a2e6343",
-    "39a2dfa8",
-    "c8179c68",
-    "46a9bea1",
-    "acee4cc4",
+    "f62772e5",
+    "8d2c70ad",
+    "0a3d54b9",
     "462411b3"
    ],
-   "strength": 46
+   "strength": 43
   },
   {
    "id": "priya",
@@ -25,16 +25,16 @@
     "dcce6f09",
     "740742ef",
     "1dc12ab9",
-    "93b4fc78",
-    "c3a96caf",
     "d2a6c0e6",
     "c03f1114",
     "73ad96ed",
+    "85b3fab2",
+    "39a2dfa8",
     "5f547c8b",
-    "81c36ee9",
+    "41eb4a4f",
     "2e81a32d"
    ],
-   "strength": 44
+   "strength": 46
   },
   {
    "id": "dev",
@@ -43,52 +43,52 @@
     "b17e2f24",
     "0a476045",
     "b4b99816",
+    "725529bc",
     "9d430b40",
     "a757b0d8",
+    "896d78ad",
     "bd17b45f",
-    "2a2e6343",
-    "39a2dfa8",
-    "c8179c68",
-    "46a9bea1",
+    "f62772e5",
+    "0a3d54b9",
     "57ee1fde"
    ],
-   "strength": 45
+   "strength": 41
   },
   {
    "id": "kabir",
    "teamName": "Kabir’s Finishers",
    "xi": [
-    "ba607b88",
     "99b75528",
     "4329fbb5",
+    "1dc12ab9",
+    "93b4fc78",
     "c3a96caf",
-    "26e5cabf",
     "0994d0ae",
     "73ad96ed",
     "bbd41817",
+    "39a2dfa8",
     "495d42a5",
-    "e938e1bc",
     "a818c1be"
    ],
-   "strength": 47
+   "strength": 44
   },
   {
    "id": "sana",
    "teamName": "Sana’s Strikers",
    "xi": [
     "6c19c6e5",
-    "dcce6f09",
     "bb345e0b",
+    "00ea847a",
+    "ba607b88",
+    "725529bc",
     "919a3be2",
-    "dbe50b21",
     "bd17b45f",
     "fe93fd9d",
-    "39a2dfa8",
     "91a4a398",
     "8d2c70ad",
-    "c8179c68"
+    "0a3d54b9"
    ],
-   "strength": 44
+   "strength": 39
   }
  ],
  "nets": {
@@ -107,6 +107,6 @@
    "c8179c68",
    "46a9bea1"
   ],
-  "strength": 19
+  "strength": 10
  }
 }

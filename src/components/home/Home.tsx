@@ -6,6 +6,7 @@ import { SignInSheet } from "@/components/shell/SignInSheet";
 import { Button } from "@/components/ui/Button";
 import { Toast } from "@/components/ui/Toast";
 import { useGame } from "@/lib/api/GameProvider";
+import { LIVE } from "@/lib/backend";
 import type { HomeState } from "@/lib/types";
 import { ChallengePanel } from "./ChallengePanel";
 import { ChampionBoard } from "./ChampionBoard";
@@ -116,7 +117,7 @@ export function Home() {
         <HowItWorks />
         {data && <RecentChallenges items={data.recent} now={data.now} />}
         <p className="text-sm text-muted">
-          Preview version. Users and results are samples. Player ratings use ball-by-ball data from <a className="underline underline-offset-4" href="https://cricsheet.org">Cricsheet</a> (<a className="underline underline-offset-4" href="https://opendatacommons.org/licenses/by/1-0/">ODC-BY</a>) and player facts from <a className="underline underline-offset-4" href="https://en.wikipedia.org">Wikipedia</a>.
+          {LIVE ? "Beta version. Some champions and challenges are samples." : "Preview version. Users and results are samples."} Player ratings use ball-by-ball data from <a className="underline underline-offset-4" href="https://cricsheet.org">Cricsheet</a> (<a className="underline underline-offset-4" href="https://opendatacommons.org/licenses/by/1-0/">ODC-BY</a>) and player facts from <a className="underline underline-offset-4" href="https://en.wikipedia.org">Wikipedia</a>.
         </p>
       </div>
 

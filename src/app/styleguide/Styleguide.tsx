@@ -5,9 +5,10 @@ import { Attempts } from "@/components/game/Attempts";
 import { BallStrip } from "@/components/game/BallStrip";
 import { Crown, CrownBadge } from "@/components/game/Crown";
 import { PlayerCard } from "@/components/game/PlayerCard";
-import { RuleMeter } from "@/components/game/RuleMeter";
+import { Rating } from "@/components/game/Rating";
 import { Scoreboard } from "@/components/game/Scoreboard";
 import { XIList } from "@/components/game/XIList";
+import { TeamStatus } from "@/components/build/TeamStatus";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { Meter } from "@/components/ui/Meter";
@@ -35,6 +36,10 @@ const swatches: [string, string, string][] = [
   ["Crown gold", "bg-crown", "Champion only"],
   ["Ball red", "bg-ball", "Challenger, wickets"],
   ["Boundary", "bg-boundary", "Fours, sixes, rules met"],
+  ["Top", "bg-top", "Ratings of 90 and up"],
+  ["Elite", "bg-elite", "Ratings in the 80s"],
+  ["Star", "bg-star", "Ratings in the 70s"],
+  ["Paper", "bg-paper", "Your team"],
 ];
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -120,15 +125,8 @@ export function Styleguide() {
 
       <Section title="Team building">
         <div className="flex flex-col gap-4">
-          <RuleMeter
-            rules={[
-              { label: "Left", value: "₹34.5", state: "pending" },
-              { label: "Players", value: "7/11", state: "pending" },
-              { label: "Overseas", value: "3/4", state: "pending" },
-              { label: "Keeper", value: "1", state: "met" },
-              { label: "Bowlers", value: "4/5", state: "pending" },
-            ]}
-          />
+          <div className="paper max-w-md rounded-md"><TeamStatus xi={[kohli, abd, bumrah, narine]} /></div>
+          <div className="flex gap-4">{[96, 87, 77, 64, 48].map((v) => <Rating key={v} label="Bat" value={v} />)}</div>
           <div className="flex gap-2 overflow-x-auto p-1">
             {["All", "Batters", "Keepers", "All-rounders", "Bowlers"].map((r) => <Chip key={r} label={r} selected={role === r} onClick={() => setRole(r)} />)}
           </div>

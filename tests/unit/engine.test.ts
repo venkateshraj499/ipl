@@ -188,7 +188,7 @@ describe("any legal XI", () => {
 
 describe("the champion", () => {
   // Auto-picked challengers who can't use the champion's players. Around 50% would mean a champion no better than they are.
-  it.each([["Arjun", championXIs.arjun, 45], ["Meera", championXIs.meera, 49.5]] as const)("%s is hard to beat", (name, xi, most) => {
+  it.each([["Arjun", championXIs.arjun, 37], ["Meera", championXIs.meera, 47]] as const)("%s is hard to beat", (name, xi, most) => {
     const locked = new Set(xi.map((p) => p.id));
     let wins = 0, n = 0;
     for (let t = 0; t < 20; t++) {
@@ -199,6 +199,6 @@ describe("the champion", () => {
       }
     }
     expect((100 * wins) / n).toBeLessThan(most);
-    expect((100 * wins) / n).toBeGreaterThan(25);
+    expect((100 * wins) / n).toBeGreaterThan(20);
   }, 60_000);
 });

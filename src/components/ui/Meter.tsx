@@ -1,6 +1,6 @@
-type Props = { label: string; value: number; max?: number };
+type Props = { label: string; value: number; max?: number; fill?: string };
 
-export function Meter({ label, value, max = 100 }: Props) {
+export function Meter({ label, value, max = 100, fill = "bg-chalk" }: Props) {
   const pct = Math.max(0, Math.min(100, (value / max) * 100));
   return (
     <div
@@ -13,7 +13,7 @@ export function Meter({ label, value, max = 100 }: Props) {
     >
       <span className="text-muted">{label}</span>
       <span className="h-2 overflow-hidden rounded-sm bg-board-raised">
-        <span className="block h-full bg-chalk" style={{ width: `${pct}%` }} />
+        <span className={`block h-full ${fill}`} style={{ width: `${pct}%` }} />
       </span>
       <span className="text-right font-semibold">{value}</span>
     </div>
