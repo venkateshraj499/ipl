@@ -202,7 +202,8 @@ export type Challenge = {
   at: number;
 };
 
-export type Attempts = { left: number; max: number; nextAt: number | null; adsLeft: number };
+/** When not limited, title matches can be played as often as wanted and the rest doesn't matter. */
+export type Attempts = { limited: boolean; left: number; max: number; nextAt: number | null; adsLeft: number };
 
 export type HomeState = {
   now: number;

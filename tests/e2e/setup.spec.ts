@@ -99,7 +99,8 @@ test("a guest signs in at the preview, then plays", async ({ page }) => {
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await page.getByLabel("Display name").fill("Venkat");
   await page.getByRole("dialog").getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByText("Uses 1 of your")).toBeVisible();
+  await expect(page.getByText("You’ll sign in first.")).toHaveCount(0);
+  await expect(page.getByText("Uses 1 of your")).toHaveCount(0);
   expect(page.url()).toContain("/match/preview");
   await page.getByRole("button", { name: "Play for the crown" }).click();
   await expect(page.getByRole("heading", { name: "Call the toss" })).toBeVisible();

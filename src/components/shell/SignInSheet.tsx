@@ -53,7 +53,7 @@ export function SignInSheet({ open, onOpenChange, next }: Props) {
       open={open}
       onOpenChange={change}
       title={step === "choose" ? "Sign in to challenge" : "Choose your name"}
-      description={step === "choose" ? "We save your title, attempts and defences to your account." : "Other players see this name if you win the crown."}
+      description={step === "choose" ? "We save your team, title and match record to your account." : "Other players see this name if you win the crown."}
     >
       {step === "choose" ? (
         <div className="flex flex-col gap-3">

@@ -1,6 +1,7 @@
 import { reviewMatch } from "@/lib/match/review";
 import { callToss, chooseInnings, decided, everyBowler, inputOf, logOf, scores, settlesAt, shortMargin, started, view } from "@/lib/match/stored";
 import { catalogue } from "@/lib/players";
+import { NO_LIMIT } from "@/lib/rules/title";
 import type { BuildState, Coin, Decision, HomeState, Lineup, MatchReview, Match, MatchMode, MatchSummary, PracticeTeam, Profile, Reign } from "@/lib/types";
 import type { ServerBuild } from "@/server/game";
 import { GameError, type GameApi, type GameErrorCode } from "./GameApi";
@@ -193,7 +194,7 @@ export class LiveGameApi implements GameApi {
     this.viewer = server?.viewer?.name ?? null;
     const base: Profile = server ?? {
       now: Date.now(), viewer: null, titleWins: 0, bestReign: 0, played: 0, won: 0, history: [], lastLostXI: null,
-      attempts: { left: 5, max: 5, nextAt: null, adsLeft: 0 }, reign: null,
+      attempts: NO_LIMIT, reign: null,
     };
     const practice = loadLocal().matches.filter((m) => m.outcome).map((m): MatchSummary => {
       const log = logOf(m)!;

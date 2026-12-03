@@ -9,7 +9,7 @@ async function open(page: Page, scenario: Scenario, change: Record<string, unkno
 
 const states: [Scenario, string, string][] = [
   ["guest", "Arjun holds the crown", "Challenging needs a sign-in"],
-  ["signedIn", "Arjun holds the crown", "A challenge uses 1 of your 4 attempts"],
+  ["signedIn", "Arjun holds the crown", "Challenge as often as you like"],
   ["shield", "Meera just took the crown", "Challenges reopen in"],
   ["noAttempts", "Arjun holds the crown", "No attempts left"],
   ["justWon", "You hold the crown", "Your title is protected for"],

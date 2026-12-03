@@ -75,7 +75,11 @@ export function ChallengePanel({ onSignIn, ...props }: Props) {
       {viewer ? <ButtonLink href="/build" full>Challenge for the crown</ButtonLink> : <Button full onClick={onSignIn}>Challenge for the crown</Button>}
       <ButtonLink href="/practice" full variant="secondary">Practise first</ButtonLink>
       <p className="text-sm text-muted">
-        {viewer ? `A challenge uses 1 of your ${a.left} ${a.left === 1 ? "attempt" : "attempts"}. Practice is free.` : "Challenging needs a sign-in. Practice doesn’t."}
+        {!viewer
+          ? "Challenging needs a sign-in. Practice doesn’t."
+          : a.limited
+            ? `A challenge uses 1 of your ${a.left} ${a.left === 1 ? "attempt" : "attempts"}. Practice is free.`
+            : "Challenge as often as you like. If you lose, change at least 3 players first."}
       </p>
     </div>
   );

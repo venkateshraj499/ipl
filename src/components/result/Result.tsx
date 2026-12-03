@@ -17,6 +17,7 @@ import { bowlOvers, figures, performers, scorecard } from "@/lib/match/summary";
 import { resultText, tossText } from "@/lib/match/view";
 import { shortNames } from "@/lib/names";
 import { withVs } from "@/lib/routes";
+import { TITLE_RULES } from "@/lib/rules/title";
 import type { Match, Side } from "@/lib/types";
 import { ShareSheet } from "./ShareSheet";
 import { Summary } from "./Summary";
@@ -38,7 +39,7 @@ function words(m: Match): Words {
   const { name } = m.champion;
   const by = resultText(m);
   if (m.kind === "practice") return { title: won ? "Practice won" : "Practice lost", text: `${by}. Nothing was at stake.`, tone: "plain" };
-  if (m.outcome === "exhibition") return { title: "Crown already taken", text: `Someone else beat ${name} while you were playing, so this match doesn’t count. Your attempt is back. ${by}.`, tone: "plain" };
+  if (m.outcome === "exhibition") return { title: "Crown already taken", text: `Someone else beat ${name} while you were playing, so this match doesn’t count.${TITLE_RULES.limitAttempts ? " Your attempt is back." : ""} ${by}.`, tone: "plain" };
   if (won && m.outcome === null) return { title: `You’ve beaten ${name}`, text: `${by}.`, tone: "plain" };
   if (won) return { title: "Dethroned!", text: `${by}. You’re the new No. 1.`, tone: "win" };
   const n = m.defencesBefore + 1;

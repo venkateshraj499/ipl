@@ -3,12 +3,13 @@
 import { steps } from "@/components/home/HowItWorks";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
+import { TITLE_RULES } from "@/lib/rules/title";
 
 const rules = [
   "₹100cr, 11 players, at most 4 from overseas, at least 1 keeper and 5 who can bowl.",
-  "5 attempts. One comes back every 15 minutes. Practice never uses one.",
+  TITLE_RULES.limitAttempts ? "5 attempts. One comes back every 15 minutes. Practice never uses one." : "Challenge as often as you like. Practice is free too.",
   "Lose with an XI and you change at least 3 players before challenging again.",
-  "A new champion gets a 45-minute shield. Ties go to a Super Over.",
+  TITLE_RULES.shieldMinutes > 0 ? `A new champion gets a ${TITLE_RULES.shieldMinutes}-minute shield. Ties go to a Super Over.` : "Ties go to a Super Over.",
 ];
 
 export function HowSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {

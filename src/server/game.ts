@@ -7,15 +7,14 @@ import { ABANDONED, callToss, chooseInnings, decided, everyBowler, finished, inp
 import { isPlayer, playersOf } from "@/lib/players";
 import { lineupIssues, reconcile } from "@/lib/rules/lineup";
 import { teamIssues } from "@/lib/rules/team";
+import { MAX_ATTEMPTS, NO_LIMIT, TITLE_RULES } from "@/lib/rules/title";
 import { practiceTeams } from "@/lib/starters";
 import type { Attempts, BuildState, Challenge, Champion, Coin, Decision, DecisionPoint, HomeState, Lineup, Match, MatchLog, MatchMode, MatchOutcome, MatchSummary, Opponent, PracticeTeam, Profile, Reign, Side } from "@/lib/types";
 import type { Db, Sql } from "./db";
 import type { User } from "./users";
 
 const MIN = 60_000;
-const MAX_ATTEMPTS = 5;
 const REGEN = 15 * MIN;
-const SHIELD = 45 * MIN;
 const ADS_A_DAY = 3;
 const LOST_XIS = 10;
 const HISTORY = 50;
@@ -27,6 +26,7 @@ const ms = (d: Date) => d.getTime();
 // ---------- Attempts
 
 export function attemptsAt(u: Pick<User, "attempts" | "next_attempt_at" | "ads_day" | "ads_used">, now: number): Attempts {
+  if (!TITLE_RULES.limitAttempts) return NO_LIMIT;
   let left = u.attempts;
   let nextAt = u.next_attempt_at ? ms(u.next_attempt_at) : null;
   while (nextAt !== null && nextAt <= now && left < MAX_ATTEMPTS) {
@@ -34,7 +34,7 @@ export function attemptsAt(u: Pick<User, "attempts" | "next_attempt_at" | "ads_d
     nextAt += REGEN;
   }
   if (left >= MAX_ATTEMPTS) nextAt = null;
-  return { left, max: MAX_ATTEMPTS, nextAt, adsLeft: u.ads_day === dayIn(now) ? Math.max(0, ADS_A_DAY - u.ads_used) : ADS_A_DAY };
+  return { limited: true, left, max: MAX_ATTEMPTS, nextAt, adsLeft: u.ads_day === dayIn(now) ? Math.max(0, ADS_A_DAY - u.ads_used) : ADS_A_DAY };
 }
 /** The date in India, where the ad limit resets at midnight. */
 const dayIn = (now: number) => new Date(now + 330 * MIN).toISOString().slice(0, 10);
@@ -48,6 +48,7 @@ async function lockUser(tx: Db, id: string): Promise<{ user: User; now: number }
 }
 /** Adds attempts (or takes them, if negative), never above the limit. */
 async function changeAttempts(tx: Db, u: User, by: number, now: number, ad = false) {
+  if (!TITLE_RULES.limitAttempts) return;
   const a = attemptsAt(u, now);
   const left = Math.min(MAX_ATTEMPTS, a.left + by);
   const nextAt = left === MAX_ATTEMPTS ? null : (a.nextAt ?? now + REGEN);
@@ -197,7 +198,7 @@ async function settleOne(tx: Db, m: MatchRow, reign: ReignRow, at: Date): Promis
     const [next] = await tx<ReignRow[]>`update reigns set defences = defences + 1 where id = ${reign.id} returning *`;
     return next!;
   }
-  const shield = new Date(ms(at) + SHIELD);
+  const shield = TITLE_RULES.shieldMinutes > 0 ? new Date(ms(at) + TITLE_RULES.shieldMinutes * MIN) : null;
   await tx`update matches set outcome = 'won', settled_at = ${at}, shield_until = ${shield}, defences_before = ${reign.defences} where id = ${m.id}`;
   await tx`update reigns set ended_at = greatest(${at}, started_at) where id = ${reign.id}`;
   const [next] = await tx<ReignRow[]>`
@@ -240,7 +241,7 @@ export async function getHome(sql: Sql, user: User | null): Promise<HomeState> {
         id: m.id, challenger: m.challenger_name, champion: m.champion_name, challengerScore: m.challenger_score!, championScore: m.champion_score!,
         outcome: m.outcome === "won" ? "dethroned" : "defended", margin: shortMargin(m.margin!), at: ms(m.settled_at!),
       })),
-      attempts: me ? attemptsAt(me, now) : { left: MAX_ATTEMPTS, max: MAX_ATTEMPTS, nextAt: null, adsLeft: 0 },
+      attempts: me ? attemptsAt(me, now) : { ...NO_LIMIT, limited: TITLE_RULES.limitAttempts },
       activeMatch: open[0]?.id ?? null,
     };
   });

@@ -73,7 +73,7 @@ function PreviewReady({ vs, home, opponent, xi, lineup }: Ready) {
     try {
       router.push(`/match/${await api.startMatch(vs, mode)}`);
     } catch (e) {
-      setError(e instanceof GameError ? e.message : "The match didn’t start. No attempt was used. Try again.");
+      setError(e instanceof GameError ? e.message : `The match didn’t start. ${home.attempts.limited ? "No attempt was used. " : ""}Try again.`);
       refresh();
       setBusy(false);
     }
@@ -130,7 +130,7 @@ function PreviewReady({ vs, home, opponent, xi, lineup }: Ready) {
           ) : (
             <Button full onClick={play} disabled={busy}>{busy ? "Starting…" : title ? "Play for the crown" : "Play practice match"}</Button>
           )}
-          {title && !blocked && <p className="text-sm text-muted">{home.viewer ? `Uses 1 of your ${home.attempts.left} ${home.attempts.left === 1 ? "attempt" : "attempts"}.` : "You’ll sign in first."}</p>}
+          {title && !blocked && (!home.viewer || home.attempts.limited) && <p className="text-sm text-muted">{home.viewer ? `Uses 1 of your ${home.attempts.left} ${home.attempts.left === 1 ? "attempt" : "attempts"}.` : "You’ll sign in first."}</p>}
           <ButtonLink href={withVs("/setup", vs)} variant="secondary" full>Back to setup</ButtonLink>
         </section>
       </div>

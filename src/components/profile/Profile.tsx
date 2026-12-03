@@ -16,6 +16,7 @@ import type { GameApi } from "@/lib/api/GameApi";
 import { useGame, useLoad } from "@/lib/api/GameProvider";
 import { LIVE } from "@/lib/backend";
 import { byMargin } from "@/lib/match/view";
+import { TITLE_RULES } from "@/lib/rules/title";
 import { DECISION_TIMES, useSettings } from "@/lib/settings";
 import { play } from "@/lib/sound";
 import { formatAgo, formatHeld, type MatchSummary, type Profile as ProfileData } from "@/lib/types";
@@ -46,6 +47,7 @@ function Ready({ p, reload }: { p: ProfileData; reload: () => void }) {
   const [toast, setToast] = useState({ open: false, message: "" });
   const [adBusy, setAdBusy] = useState(false);
   const say = (message: string) => setToast({ open: true, message });
+  const showShield = TITLE_RULES.shieldMinutes > 0 || Boolean(p.reign?.protectedUntil);
 
   async function onAd() {
     setAdBusy(true);
@@ -70,13 +72,13 @@ function Ready({ p, reload }: { p: ProfileData; reload: () => void }) {
 
       {p.reign && (
         <Section id="reign" title="Your reign">
-          <dl className="grid gap-px overflow-hidden rounded-md bg-rule sm:grid-cols-3">
+          <dl className={`grid gap-px overflow-hidden rounded-md bg-rule ${showShield ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
             <div className="bg-board p-4"><dt className="text-muted">Title defences</dt><dd className="font-display text-5xl font-bold text-crown">{p.reign.defences}</dd></div>
             <div className="bg-board p-4"><dt className="text-muted">At No. 1 for</dt><dd className="font-display text-4xl font-semibold">{formatHeld(p.now - p.reign.since)}</dd></div>
-            <div className="bg-board p-4">
+            {showShield && <div className="bg-board p-4">
               <dt className="text-muted">Shield</dt>
               <dd>{p.reign.protectedUntil ? <Countdown endsAt={p.reign.protectedUntil} label="Shield time left" onEnd={reload} /> : <span className="font-display text-4xl font-semibold">Ended</span>}</dd>
-            </div>
+            </div>}
           </dl>
         </Section>
       )}
@@ -107,7 +109,7 @@ function Ready({ p, reload }: { p: ProfileData; reload: () => void }) {
         </div>
 
         <div className="flex flex-col gap-10">
-          {p.viewer && (
+          {p.viewer && p.attempts.limited && (
             <Section id="attempts" title="Attempts">
               <div className="flex flex-col gap-3 rounded-md bg-board p-4">
                 <div className="flex items-center justify-between gap-4">

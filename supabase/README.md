@@ -33,7 +33,9 @@ In the Supabase Table Editor, change the schema from `public` to `game`.
 - One challenger can win a given reign (`matches_one_win`).
 - One open title match per person (`matches_one_open`).
 - Champion and challenger share no players.
-- Attempts stay between 0 and 5.
+- Attempts stay between 0 and 5. They aren't used while the limit is off (see below).
+
+Two rules are switched off until more people play: the new-champion shield and the attempts limit. Both are in `src/lib/rules/title.ts`. Turning one back on needs a deploy and no database change.
 
 Settling takes a lock, so matches are settled one at a time in the order they fell due.
 
@@ -87,5 +89,5 @@ After `npm run data`, run `npm run db:seed`. It replaces prices. Finished matche
 
 - Google sign-in. Until then an account is a name and a cookie, kept in one browser. `src/server/users.ts` is the only file to change, and `users.auth_id` is ready for it.
 - Limits on how fast someone can create accounts. Add before sharing a public link.
-- Rewarded ads are a stub: the button gives the attempt straight away, 3 a day.
+- Rewarded ads are a stub: the button gives the attempt straight away, 3 a day. Hidden while attempts aren't limited.
 - Monthly repricing.

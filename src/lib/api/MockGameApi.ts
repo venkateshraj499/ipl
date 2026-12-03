@@ -6,7 +6,8 @@ import { catalogue, championXIs } from "@/lib/mock/catalogue";
 import { ARJUN, ARJUN_HELD, playersOf, practiceTeams, sampleMatches } from "@/lib/mock/fixtures";
 import { autoLineup, lineupIssues, reconcile } from "@/lib/rules/lineup";
 import { fillXI, teamIssues } from "@/lib/rules/team";
-import type { BuildState, Challenge, Champion, Coin, Decision, HomeState, Lineup, MatchReview, Match, MatchMode, MatchOutcome, MatchSummary, Opponent, PracticeTeam, Profile, Reign, Side, TeamSheet } from "@/lib/types";
+import { MAX_ATTEMPTS, NO_LIMIT, TITLE_RULES } from "@/lib/rules/title";
+import type { Attempts, BuildState, Challenge, Champion, Coin, Decision, HomeState, Lineup, MatchReview, Match, MatchMode, MatchOutcome, MatchSummary, Opponent, PracticeTeam, Profile, Reign, Side, TeamSheet } from "@/lib/types";
 import { GameError, type GameApi } from "./GameApi";
 
 export const scenarios = {
@@ -51,8 +52,8 @@ type Saved = {
 const KEY = "cricket-crown-mock";
 const MIN = 60_000;
 const HOUR = 60 * MIN;
-const MAX_ATTEMPTS = 5;
 const REGEN = 15 * MIN;
+/** For the states to preview, whatever the rules say now. */
 const SHIELD = 45 * MIN;
 const KEEP_MATCHES = 20;
 
@@ -101,6 +102,10 @@ function regen(s: Saved, now: number): Saved {
   return { ...s, attempts, nextAt };
 }
 
+/** The "no attempts" state shows the limit even while the rule is off. */
+const limited = (s: Saved) => TITLE_RULES.limitAttempts || s.scenario === "noAttempts";
+const attemptsOf = (s: Saved): Attempts => (limited(s) ? { limited: true, left: s.attempts, max: MAX_ATTEMPTS, nextAt: s.nextAt, adsLeft: s.adsLeft } : NO_LIMIT);
+
 const isMine = (s: Saved) => s.scenario === "champion" || s.scenario === "justWon";
 const lostXIs = (s: Saved) => s.lostXIs ?? (s.scenario === "lost" ? [championXIs.ravi.map((p) => p.id)] : []);
 
@@ -144,6 +149,7 @@ function settleMatch(s: Saved, m: StoredMatch, now: number): Saved {
   const champ = championOf(s, now);
   if (champ.xi.map((p) => p.id).sort().join() !== [...m.champion.order].sort().join() || isMine(s)) {
     // Someone else took the title first: the match doesn't count and the attempt comes back.
+    if (!limited(s)) return done("exhibition");
     const attempts = Math.min(MAX_ATTEMPTS, s.attempts + 1);
     return done("exhibition", { attempts, nextAt: attempts === MAX_ATTEMPTS ? null : s.nextAt });
   }
@@ -151,11 +157,12 @@ function settleMatch(s: Saved, m: StoredMatch, now: number): Saved {
   const entry = challenge(m.id, m.challenger.name, m.champion.name, mine, theirs, shortMargin(log.result.margin), now, won ? "dethroned" : "defended");
   const results = [entry, ...(s.results ?? [])].slice(0, 4);
   if (!won) return done("lost", { results, defended: (s.defended ?? 0) + 1, lostXIs: [m.challenger.order, ...lostXIs(s)].slice(0, 10) });
+  const shieldUntil = TITLE_RULES.shieldMinutes > 0 ? now + TITLE_RULES.shieldMinutes * MIN : null;
   return done("won", {
-    results, scenario: "justWon", shieldUntil: now + SHIELD,
+    results, scenario: "justWon", shieldUntil,
     title: { name: m.challenger.name, teamName: m.teamName, order: m.challenger.order, since: now },
     lineup: { order: m.challenger.order, overs: m.challenger.overs }, draft: m.challenger.order,
-  }, now + SHIELD);
+  }, shieldUntil);
 }
 
 /** Settles title matches whose window has passed, and finishes abandoned ones. */
@@ -265,7 +272,7 @@ export class MockGameApi implements GameApi {
       viewerIsChampion: mine,
       champion,
       recent: [...(s.results ?? []), ...base].slice(0, 4),
-      attempts: { left: s.attempts, max: MAX_ATTEMPTS, nextAt: s.nextAt, adsLeft: s.adsLeft },
+      attempts: attemptsOf(s),
       activeMatch: s.matches?.find((m) => m.kind === "title" && !m.outcome)?.id ?? null,
     };
   }
@@ -299,7 +306,7 @@ export class MockGameApi implements GameApi {
       const open = s.matches?.find((m) => m.kind === "title" && !m.outcome);
       if (open) throw new GameError("matchOpen", "Finish the title match you already started.");
       if (c.protectedUntil) throw new GameError("shield", `${c.name} just took the crown. Challenges reopen when the shield ends.`);
-      if (s.attempts === 0) throw new GameError("noAttempts", "You have no attempts left.");
+      if (limited(s) && s.attempts === 0) throw new GameError("noAttempts", "You have no attempts left.");
     }
     const opponent = opponentOf(s, vs, now);
     const xi = playersOf((title ? s.draft : s.practiceDraft) ?? []);
@@ -319,7 +326,7 @@ export class MockGameApi implements GameApi {
     };
     this.write({
       ...s,
-      ...(title ? { attempts: s.attempts - 1, nextAt: s.nextAt ?? now + REGEN } : {}),
+      ...(title && limited(s) ? { attempts: s.attempts - 1, nextAt: s.nextAt ?? now + REGEN } : {}),
       matches: [m, ...(s.matches ?? []).filter((x, i) => i < KEEP_MATCHES - 1 || (x.kind === "title" && !x.outcome))],
     });
     return m.id;
@@ -456,7 +463,7 @@ export class MockGameApi implements GameApi {
       won: history.filter((h) => h.outcome === "won").length,
       history,
       lastLostXI: s.viewer && lostXIs(s)[0] ? playersOf(lostXIs(s)[0]!) : null,
-      attempts: { left: s.attempts, max: MAX_ATTEMPTS, nextAt: s.nextAt, adsLeft: s.adsLeft },
+      attempts: attemptsOf(s),
       reign: mine ? { defences: c.defences, since: c.since, protectedUntil: c.protectedUntil } : null,
     };
   }
@@ -477,7 +484,7 @@ export class MockGameApi implements GameApi {
   async claimAdAttempt() {
     await this.wait(400);
     const s = load();
-    if (s.adsLeft === 0 || s.attempts >= MAX_ATTEMPTS) throw new Error("No ad attempts available");
+    if (!limited(s) || s.adsLeft === 0 || s.attempts >= MAX_ATTEMPTS) throw new Error("No ad attempts available");
     this.write({ ...s, attempts: s.attempts + 1, adsLeft: s.adsLeft - 1 });
   }
 

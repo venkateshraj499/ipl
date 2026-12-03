@@ -52,7 +52,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </ul>
           </nav>
           <div className="flex min-h-11 items-center justify-end gap-4">
-            {data && <Attempts left={data.attempts.left} max={data.attempts.max} />}
+            {data?.attempts.limited && <Attempts left={data.attempts.left} max={data.attempts.max} />}
             {data && !data.viewer && (
               <button type="button" onClick={() => setSignIn(true)} className="hidden min-h-11 font-semibold underline underline-offset-4 md:block">
                 Sign in

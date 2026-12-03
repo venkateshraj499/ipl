@@ -74,8 +74,9 @@ test("a past reign leads to practice against it", async ({ page }) => {
   await expect(page).toHaveURL(/\/build\?vs=arjun/);
 });
 
-test("profile: rename, settings, ad attempt, history and sign out", async ({ page }) => {
-  await open(page, "/profile", { change: { attempts: 2, nextAt: Date.now() + 600_000 } });
+test("profile: rename, settings, history and sign out", async ({ page }) => {
+  await open(page, "/profile");
+  await expect(page.getByRole("heading", { name: "Attempts" })).toHaveCount(0);
   await page.getByRole("button", { name: "Change name" }).click();
   await page.getByLabel("Display name").fill(" ");
   await page.getByRole("button", { name: "Save name" }).click();
@@ -83,10 +84,6 @@ test("profile: rename, settings, ad attempt, history and sign out", async ({ pag
   await page.getByLabel("Display name").fill("Venkat");
   await page.getByRole("button", { name: "Save name" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Venkat" })).toBeVisible();
-
-  await page.getByRole("button", { name: /Watch an ad for 1 attempt \(3 left/ }).click();
-  await expect(page.getByRole("button", { name: /\(2 left/ })).toBeVisible();
-  expect((await saved(page)).attempts).toBe(3);
 
   await page.getByLabel("Reduce motion").check();
   await expect(page.locator("html")).toHaveAttribute("data-reduced-motion", "");
@@ -103,10 +100,24 @@ test("profile: rename, settings, ad attempt, history and sign out", async ({ pag
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
   await page.goto("/profile");
   await page.getByRole("button", { name: "How it works" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("dialog")).toContainText("Challenge as often as you like");
+  await expect(page.getByRole("dialog")).not.toContainText(/shield|attempts/);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Guest" })).toBeVisible();
+});
+
+test("profile: an ad attempt while attempts are limited", async ({ page }) => {
+  await open(page, "/profile", { scenario: "noAttempts", change: { attempts: 2, nextAt: Date.now() + 600_000 } });
+  await page.getByRole("button", { name: /Watch an ad for 1 attempt \(3 left/ }).click();
+  await expect(page.getByRole("button", { name: /\(2 left/ })).toBeVisible();
+  expect((await saved(page)).attempts).toBe(3);
+});
+
+test("a champion's profile leaves out the shield when there isn't one", async ({ page }) => {
+  await open(page, "/profile", { scenario: "champion" });
+  await expect(page.getByText("Title defences")).toBeVisible();
+  await expect(page.getByText("Shield", { exact: true })).toHaveCount(0);
 });
 
 test("first visit explains the game once", async ({ page }) => {

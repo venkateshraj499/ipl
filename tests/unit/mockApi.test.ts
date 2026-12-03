@@ -5,6 +5,7 @@ import { catalogue, championXIs } from "@/lib/mock/catalogue";
 import { ARJUN, netsTeam, practiceTeams } from "@/lib/mock/fixtures";
 import { lineupIssues, reconcile } from "@/lib/rules/lineup";
 import { fillXI, teamIssues } from "@/lib/rules/team";
+import { TITLE_RULES } from "@/lib/rules/title";
 import { rng } from "@/lib/match/rng";
 import type { Match } from "@/lib/types";
 
@@ -42,13 +43,25 @@ beforeEach(() => {
   saved();
   api = new MockGameApi();
 });
+const asShipped = { ...TITLE_RULES };
+const limit = () => void (TITLE_RULES.limitAttempts = true);
 afterEach(() => {
+  Object.assign(TITLE_RULES, asShipped);
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 describe("starting a title match", () => {
-  it("uses one attempt and starts the refill clock", async () => {
+  it("has no limit", async () => {
+    saved({ attempts: 0, nextAt: Date.now() + 10 * MIN });
+    await title();
+    const h = await go(api.getHome());
+    expect(h.attempts).toMatchObject({ limited: false, nextAt: null });
+    expect(h.activeMatch).not.toBeNull();
+    expect(JSON.parse(store.get("cricket-crown-mock")!).attempts).toBe(0);
+  });
+  it("uses one attempt and starts the refill clock when they're limited", async () => {
+    limit();
     await title();
     const h = await go(api.getHome());
     expect(h.attempts.left).toBe(3);
@@ -65,6 +78,7 @@ describe("starting a title match", () => {
     ["illegalTeam", { draft: championXIs.arjun.map((p) => p.id) }],
     ["illegalTeam", { lostXIs: [ids] }],
   ])("is refused: %s", async (expected, change) => {
+    limit();
     saved(change);
     expect(await code(api.startMatch(null, "full"))).toBe(expected);
     expect(JSON.parse(store.get("cricket-crown-mock")!).attempts).toBe((change as { attempts?: number }).attempts ?? 4);
@@ -89,7 +103,7 @@ describe("winning", () => {
     expect(h.viewerIsChampion).toBe(true);
     expect(h.champion.name).toBe("Ravi");
     expect(h.champion.defences).toBe(0);
-    expect(h.champion.protectedUntil! - Date.now()).toBeGreaterThan(44 * MIN);
+    expect(h.champion.protectedUntil).toBeNull();
     expect(h.recent[0]).toMatchObject({ challenger: "Ravi", champion: "Arjun", outcome: "dethroned" });
     expect((await go(api.getReigns())).reigns[0]).toMatchObject({ id: "current", name: "Ravi", tookFrom: "Arjun" });
     const p = await go(api.getProfile());
@@ -101,7 +115,16 @@ describe("winning", () => {
     await vi.advanceTimersByTimeAsync(5 * MIN);
     expect((await go(api.getHome())).viewerIsChampion).toBe(true);
   });
+  it("comes with a shield when there is one", async () => {
+    TITLE_RULES.shieldMinutes = 45;
+    const m = await title();
+    await vi.advanceTimersByTimeAsync(2 * MIN);
+    const done = await go(api.settle(m.id));
+    expect(done.shieldUntil! - Date.now()).toBeGreaterThan(44 * MIN);
+    expect((await go(api.getHome())).champion.protectedUntil).toBe(done.shieldUntil);
+  });
   it("doesn't count if someone took the title first, and the attempt comes back", async () => {
+    limit();
     const m = await title();
     expect((await go(api.getHome())).attempts.left).toBe(3);
     api.stealTitle();
@@ -182,7 +205,7 @@ describe("practice", () => {
     const m = await toPlay(await go(api.startMatch("nets", "full")));
     expect((await go(api.settle(m.id))).outcome).toBe("won");
     const h = await go(api.getHome());
-    expect(h.attempts.left).toBe(4);
+    expect(JSON.parse(store.get("cricket-crown-mock")!).attempts).toBe(4);
     expect(h.champion.name).toBe("Arjun");
   });
 });
@@ -203,6 +226,7 @@ describe("profile", () => {
     expect((await go(api.getHome())).champion.name).toBe("Venkat");
   });
   it("gives at most 3 ad attempts and never more than 5", async () => {
+    limit();
     saved({ attempts: 1, adsLeft: 3, nextAt: Date.now() + 14 * MIN });
     for (let i = 0; i < 3; i++) await go(api.claimAdAttempt());
     expect((await go(api.getHome())).attempts).toMatchObject({ left: 4, adsLeft: 0 });

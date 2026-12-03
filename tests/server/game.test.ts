@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { catalogue } from "@/lib/players";
+import { TITLE_RULES } from "@/lib/rules/title";
 import type { Decision, HomeState, Match, PracticeTeam, Profile, Reign } from "@/lib/types";
 import { attempts, browser, endShield, force, pool, reset, result, start, toss, xiFor } from "./setup";
 
@@ -12,6 +13,10 @@ beforeEach(async () => {
   await seed(sql);
 });
 afterAll(() => sql.end());
+
+const asShipped = { ...TITLE_RULES };
+afterEach(() => void Object.assign(TITLE_RULES, asShipped));
+const limit = () => void (TITLE_RULES.limitAttempts = true);
 
 const code = (c: string) => expect.objectContaining({ code: c });
 const home = (b: { call: <T>(m: string) => Promise<T> }) => b.call<HomeState>("getHome");
@@ -73,16 +78,37 @@ describe("starting a title match", () => {
     await expect(b.call("startMatch", "full", await xiFor(b, 1), null)).rejects.toEqual(code("signIn"));
   });
 
-  it("uses one attempt and allows one match at a time", async () => {
+  it("allows one match at a time", async () => {
     const b = await browser(sql, "Asha");
     const id = await start(b);
-    expect(await attempts(b)).toBe(4);
     expect((await home(b)).activeMatch).toBe(id);
+    await expect(start(b)).rejects.toEqual(code("matchOpen"));
+    expect((await sql`select 1 from matches`)).toHaveLength(1);
+  });
+
+  it("has no limit on matches, and leaves attempts saved earlier alone", async () => {
+    const b = await browser(sql, "Asha");
+    await sql`update users set attempts = 0, next_attempt_at = now() + interval '5 minutes'`;
+    for (let i = 0; i < 7; i++) await result(sql, b, "champion");
+    await start(b);
+    const h = await home(b);
+    expect(h.attempts).toMatchObject({ limited: false, nextAt: null });
+    expect(h.champion.defences).toBe(7);
+    await expect(b.call("claimAdAttempt")).rejects.toEqual(code("noAttempts"));
+    expect(await sql`select attempts, next_attempt_at is null as full from users`).toEqual([{ attempts: 0, full: false }]);
+  });
+
+  it("uses one attempt when they're limited", async () => {
+    limit();
+    const b = await browser(sql, "Asha");
+    await start(b);
+    expect(await attempts(b)).toBe(4);
     await expect(start(b)).rejects.toEqual(code("matchOpen"));
     expect(await attempts(b)).toBe(4);
   });
 
   it("uses one attempt however many times it's pressed at once", async () => {
+    limit();
     const b = await browser(sql, "Asha");
     const xi = await xiFor(b, 1);
     const tries = await Promise.allSettled(Array.from({ length: 8 }, () => b.call("startMatch", "full", xi, null)));
@@ -98,7 +124,7 @@ describe("starting a title match", () => {
     const dear = [...catalogue].sort((x, y) => y.priceCr - x.priceCr).slice(0, 11).map((p) => p.id);
     const bad = [xi.slice(0, 10), [...xi.slice(0, 10), xi[0]!], [...xi.slice(0, 10), opponent.xi[0]!.id], [...xi.slice(0, 10), "nobody"], dear];
     for (const team of bad) await expect(b.call("startMatch", "full", team, null)).rejects.toEqual(code("illegalTeam"));
-    expect(await attempts(b)).toBe(5);
+    expect((await sql`select 1 from matches`)).toHaveLength(0);
   });
 
   it("uses the database's prices, not the browser's", async () => {
@@ -125,6 +151,7 @@ describe("starting a title match", () => {
   });
 
   it("stops at no attempts, and gives them back over time", async () => {
+    limit();
     const b = await browser(sql, "Asha");
     await sql`update users set attempts = 0, next_attempt_at = now() + interval '5 minutes'`;
     await expect(start(b)).rejects.toEqual(code("noAttempts"));
@@ -139,6 +166,7 @@ describe("starting a title match", () => {
   });
 
   it("limits ad attempts even when pressed at once", async () => {
+    limit();
     const b = await browser(sql, "Asha");
     await sql`update users set attempts = 0, next_attempt_at = now() + interval '9 minutes'`;
     const tries = await Promise.allSettled(Array.from({ length: 6 }, () => b.call("claimAdAttempt")));
@@ -274,7 +302,22 @@ describe("the crown", () => {
     expect((await b.call<Match>("settle", id)).outcome).toBe("won");
   });
 
-  it("hands over the crown with a shield, even if nobody is watching", async () => {
+  it("hands over the crown without a shield, so it can be challenged at once", async () => {
+    const b = await browser(sql, "Asha");
+    const id = await result(sql, b, "challenger");
+    const other = await browser(sql, "Bina");
+    expect((await home(other)).champion).toMatchObject({ name: "Asha", protectedUntil: null });
+    expect(await b.call<Match>("getMatch", id)).toMatchObject({ outcome: "won", shieldUntil: null });
+    expect((await b.call<Profile>("getProfile")).reign).toMatchObject({ protectedUntil: null });
+    await expect(start(b)).rejects.toEqual(code("isChampion"));
+    await result(sql, other, "challenger");
+    expect((await home(b)).champion.name).toBe("Bina");
+    // Having lost it, the old champion can try again at once.
+    await start(b);
+  });
+
+  it("hands over the crown with a shield when there is one, even if nobody is watching", async () => {
+    TITLE_RULES.shieldMinutes = 45;
     const b = await browser(sql, "Asha");
     const id = await result(sql, b, "challenger");
     const other = await browser(sql, "Bina");
@@ -292,8 +335,8 @@ describe("the crown", () => {
   });
 
   it("gives the crown to exactly one of several winners, and the rest get their attempt back", async () => {
+    limit();
     for (let round = 0; round < 4; round++) {
-      await endShield(sql);
       const players = await Promise.all(["Asha", "Bina", "Chitra", "Dev", "Esha"].map((n) => browser(sql, `${n} ${round}`)));
       const ids: string[] = [];
       for (const p of players) ids.push(await result(sql, p, "challenger", 60_000));
@@ -349,7 +392,6 @@ describe("the crown", () => {
     const a = await browser(sql, "Asha");
     const won = await result(sql, a, "challenger");
     await home(a);
-    await endShield(sql);
     const b = await browser(sql, "Bina");
     await result(sql, b, "champion");
     const p = await a.call<Profile>("getProfile");
@@ -399,6 +441,6 @@ describe("requests", () => {
       ["setEveryBowler", id, "yes"], ["saveDraft", [], { order: ["a", "a"], overs: [] }], ["saveDraft", [], 7], ["rename", ""], ["rename", { name: "x" }], ["getBuild", 3], ["signIn", "Again", [], null],
     ];
     for (const [method, ...args] of calls) await expect(b.call(method as string, ...args), JSON.stringify([method, ...args])).rejects.toEqual(code("badRequest"));
-    expect(await attempts(b)).toBe(4);
+    expect((await sql`select id from matches`)).toEqual([{ id }]);
   });
 });

@@ -20,7 +20,7 @@ for (const size of sizes) {
     await check(page, errors);
     await moment.getByRole("button", { name: "See the result" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Dethroned!" })).toBeVisible();
-    await expect(page.getByText("Your title is protected for")).toBeVisible();
+    await expect(page.getByText("Your title is protected for")).toHaveCount(0);
     const why = page.getByRole("region", { name: "Why you won" });
     await expect(why.getByRole("heading", { name: "Your chance of winning" })).toBeVisible({ timeout: 20_000 });
     for (const label of ["Turning point", "What won it", "Was it luck?"]) await expect(why.getByText(label, { exact: false }).first()).toBeVisible();
@@ -67,10 +67,12 @@ test("losing shows the defence and blocks the same XI until 3 players change", a
   await expect(page.getByText(/Change 3 more players/)).toBeVisible();
   await page.goto("/");
   await expect(page.getByText(/Ravi/).filter({ visible: true }).first()).toBeVisible();
-  expect((await saved(page)).attempts).toBe(3);
+  expect((await saved(page)).attempts).toBe(4);
+  await expect(page.getByRole("img", { name: /attempts left/ })).toHaveCount(0);
+  await expect(page.getByText("Challenge as often as you like")).toBeVisible();
 });
 
-test("if someone else takes the title first, it’s an exhibition and the attempt comes back", async ({ page }) => {
+test("if someone else takes the title first, it’s an exhibition", async ({ page }) => {
   const errors = await open(page, "/match/preview", { change: { force: "win" } });
   await startTitle(page);
   await page.evaluate(() => {
@@ -81,7 +83,8 @@ test("if someone else takes the title first, it’s an exhibition and the attemp
   await skipToResult(page);
   await page.getByRole("link", { name: "See the result" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Crown already taken" })).toBeVisible();
-  await expect(page.getByText("Your attempt is back")).toBeVisible();
+  await expect(page.getByText("so this match doesn’t count")).toBeVisible();
+  await expect(page.getByText("Your attempt is back")).toHaveCount(0);
   await check(page, errors);
   expect((await saved(page)).attempts).toBe(4);
 });
