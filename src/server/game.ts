@@ -68,7 +68,12 @@ async function currentReign(sql: Db): Promise<ReignRow> {
   if (!r) throw new Error("There is no champion. Run npm run db:seed.");
   return r;
 }
-const shieldOf = (r: ReignRow, now: number) => (r.shield_until && ms(r.shield_until) > now ? ms(r.shield_until) : null);
+/** When a saved shield ends. One given before the rule was switched off no longer counts. */
+const shieldEnd = (until: Date | null) => (until && TITLE_RULES.shieldMinutes > 0 ? ms(until) : null);
+function shieldOf(r: ReignRow, now: number): number | null {
+  const end = shieldEnd(r.shield_until);
+  return end !== null && end > now ? end : null;
+}
 
 const championOf = (r: ReignRow, now: number): Champion => ({
   name: r.name, teamName: r.team_name, xi: playersOf(r.batting), defences: r.defences, since: ms(r.started_at), protectedUntil: shieldOf(r, now),
@@ -100,7 +105,7 @@ function stored(r: MatchRow): StoredMatch {
     face: r.face, call: r.call, tossWinner: r.toss_winner, battingFirst: r.batting_first,
     seed: ballSeed(r.secret), everyBowler: r.every_bowler, decisions: r.decisions,
     playedAt: r.played_at ? ms(r.played_at) : null, outcome: r.outcome, settledAt: r.settled_at ? ms(r.settled_at) : null,
-    shieldUntil: r.shield_until ? ms(r.shield_until) : null, defencesBefore: r.defences_before,
+    shieldUntil: shieldEnd(r.shield_until), defencesBefore: r.defences_before,
   };
 }
 const logFor = (r: MatchRow, m: StoredMatch) => r.log ?? (m.battingFirst ? playMatch(inputOf(m)) : null);

@@ -316,6 +316,19 @@ describe("the crown", () => {
     await start(b);
   });
 
+  it("ignores a shield given before they were switched off", async () => {
+    TITLE_RULES.shieldMinutes = 45;
+    const b = await browser(sql, "Asha");
+    const id = await result(sql, b, "challenger");
+    const other = await browser(sql, "Bina");
+    await expect(start(other)).rejects.toEqual(code("shield"));
+    TITLE_RULES.shieldMinutes = 0;
+    expect((await home(other)).champion).toMatchObject({ name: "Asha", protectedUntil: null });
+    expect((await b.call<Match>("getMatch", id)).shieldUntil).toBeNull();
+    expect((await b.call<Profile>("getProfile")).reign).toMatchObject({ protectedUntil: null });
+    await start(other);
+  });
+
   it("hands over the crown with a shield when there is one, even if nobody is watching", async () => {
     TITLE_RULES.shieldMinutes = 45;
     const b = await browser(sql, "Asha");
