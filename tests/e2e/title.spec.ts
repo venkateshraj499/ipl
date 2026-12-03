@@ -21,7 +21,10 @@ for (const size of sizes) {
     await moment.getByRole("button", { name: "See the result" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Dethroned!" })).toBeVisible();
     await expect(page.getByText("Your title is protected for")).toBeVisible();
-    await expect(page.getByRole("region", { name: "Why you lost" })).toHaveCount(0);
+    const why = page.getByRole("region", { name: "Why you won" });
+    await expect(why.getByRole("heading", { name: "Your chance of winning" })).toBeVisible({ timeout: 20_000 });
+    for (const label of ["Turning point", "What won it", "Was it luck?"]) await expect(why.getByText(label, { exact: false }).first()).toBeVisible();
+    await expect(why.getByText(/in 100 matches|every match/).first()).toBeVisible();
     await check(page, errors);
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: "Dethroned!" })).toBeVisible();
@@ -53,7 +56,9 @@ test("losing shows the defence and blocks the same XI until 3 players change", a
   await expect(page.getByRole("heading", { level: 1, name: "Crown defended" })).toBeVisible();
   await expect(page.getByText("title defence number 9 for Arjun")).toBeVisible();
   const why = page.getByRole("region", { name: "Why you lost" });
-  await expect(why.getByText(/in 100 matches against this one/)).toBeVisible({ timeout: 20_000 });
+  await expect(why.getByText(/against this one/)).toBeVisible({ timeout: 20_000 });
+  await expect(why.getByRole("row", { name: /^Top order/ })).toBeHidden();
+  await why.getByText("See the numbers").click();
   await expect(why.getByRole("row", { name: /^Top order/ })).toBeVisible();
   await expect(why.getByRole("heading", { name: "What to change" })).toBeVisible();
   await check(page, errors);

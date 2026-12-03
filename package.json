@@ -13,7 +13,6 @@
     "data": "node pipeline/1-fetch.ts && node pipeline/2-aggregate.ts && node pipeline/3-attributes.ts && node pipeline/4-rate.ts && node pipeline/5-price.ts && node pipeline/6-balance.ts && node pipeline/7-export.ts",
     "test:server": "vitest run --config vitest.server.config.ts",
     "db:seed": "node supabase/seed.mjs",
-    "db:samples": "node supabase/samples.mjs",
     "test:live": "playwright test -c playwright.live.config.ts"
   },
   "dependencies": {

@@ -13,7 +13,7 @@ const states: [Scenario, string, string][] = [
   ["shield", "Meera just took the crown", "Challenges reopen in"],
   ["noAttempts", "Arjun holds the crown", "No attempts left"],
   ["justWon", "You hold the crown", "Your title is protected for"],
-  ["champion", "You hold the crown", "Practise against past champions"],
+  ["champion", "You hold the crown", "Practise another XI"],
   ["error", "The champion didn’t load", "Try again"],
 ];
 

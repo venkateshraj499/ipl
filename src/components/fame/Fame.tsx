@@ -33,7 +33,7 @@ export function HallOfFame() {
         <p className="max-w-prose text-lg">Every team that has held the crown, and who took it from them.</p>
       </div>
 
-      <section aria-labelledby="longest" className="flex flex-wrap items-center justify-between gap-4 rounded-md border-4 border-board-raised bg-board p-5">
+      {reigns.length > 1 && <section aria-labelledby="longest" className="flex flex-wrap items-center justify-between gap-4 rounded-md border-4 border-board-raised bg-board p-5">
         <div className="flex min-w-0 flex-col gap-1">
           <h2 id="longest" className="text-xl font-medium text-crown">Longest reign</h2>
           <p className="font-display text-4xl font-semibold">{best.teamName}</p>
@@ -41,7 +41,7 @@ export function HallOfFame() {
           <Link href={`/hall-of-fame/${best.id}`} className="flex min-h-11 items-center self-start font-semibold underline underline-offset-4">See the team</Link>
         </div>
         <Defences n={best.defences} big />
-      </section>
+      </section>}
 
       <section aria-labelledby="reigns">
         <h2 id="reigns" className="pb-2 text-3xl">Every reign</h2>

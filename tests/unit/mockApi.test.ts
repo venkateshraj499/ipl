@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GameError } from "@/lib/api/GameApi";
 import { MockGameApi } from "@/lib/api/MockGameApi";
 import { catalogue, championXIs } from "@/lib/mock/catalogue";
-import { ARJUN, netsTeam, pastReigns } from "@/lib/mock/fixtures";
+import { ARJUN, netsTeam, practiceTeams } from "@/lib/mock/fixtures";
 import { lineupIssues, reconcile } from "@/lib/rules/lineup";
 import { fillXI, teamIssues } from "@/lib/rules/team";
 import { rng } from "@/lib/match/rng";
@@ -214,32 +214,30 @@ describe("profile", () => {
   });
 });
 
-describe("past champions", () => {
-  const teams = [...pastReigns, { ...ARJUN, id: "arjun" }];
-  it("all had legal XIs with a legal default plan", () => {
-    for (const t of [...teams, netsTeam]) {
+describe("the teams the game comes with", () => {
+  it("all have legal XIs with a legal default plan", () => {
+    for (const t of [...practiceTeams, ARJUN]) {
       expect(teamIssues(t.xi, { locked: new Set(), lostXIs: [] })).toEqual([]);
       expect(lineupIssues(t.xi, reconcile(t.xi, null))).toEqual([]);
     }
   });
-  it("none used a player from the champion they beat", () => {
-    for (let i = 1; i < teams.length; i++) {
-      const beaten = new Set(teams[i - 1]!.xi.map((p) => p.id));
-      expect(teams[i]!.xi.filter((p) => beaten.has(p.id))).toEqual([]);
-    }
+  it("are all there to practise against, and none of them has held the crown", async () => {
+    saved({});
+    const teams = await go(api.getPracticeTeams());
+    expect(teams.map((t) => t.id)).toEqual(practiceTeams.map((t) => t.id));
+    expect(teams.every((t) => t.defences === null)).toBe(true);
+    expect((await go(api.getReigns())).reigns.map((r) => r.name)).toEqual(["Arjun"]);
   });
 });
 
-describe("a loss review", () => {
-  it("is given for a lost match, once, and refused for a win", async () => {
-    saved({ force: "lose" });
-    const lostId = (await title()).id;
-    const r = await go(api.getReview(lostId));
+describe("a match summary", () => {
+  it.each(["lose", "win", "tie"] as const)("is given for every finished match, worked out once (%s)", async (force) => {
+    saved({ force });
+    const id = (await title()).id;
+    const r = await go(api.getReview(id));
     expect(r.areas).toHaveLength(6);
     expect(r.unspent).toBeGreaterThanOrEqual(0);
-    expect(await go(api.getReview(lostId))).toBe(r);
-    saved({ force: "win" });
-    expect(await code(api.getReview((await title()).id))).toBe("notFound");
-    expect(await code(api.getReview("nope"))).toBe("notFound");
+    expect(await go(api.getReview(id))).toBe(r);
   });
+  it("needs a match that exists", async () => expect(await code(api.getReview("nope"))).toBe("notFound"));
 });

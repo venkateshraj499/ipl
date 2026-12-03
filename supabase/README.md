@@ -65,8 +65,7 @@ To change a password: make a new one, run `alter role game_server password '…'
 | Command | Does |
 |---|---|
 | `npm run dev` | Runs the app |
-| `npm run db:seed` | Loads players and prices. Adds the starting champions only if there are none. Safe to repeat |
-| `npm run db:samples` | Adds sample people and challenges, and sets the starting champions to their current teams. Safe to repeat, and refuses once real matches exist |
+| `npm run db:seed` | Loads players and prices. Adds Arjun, the first champion, only if there is no champion. Safe to repeat |
 | `npm test` | Rules and match engine |
 | `npm run e2e` | Every screen, on the mock |
 | `npm run test:server` | Game rules against the database |
@@ -74,13 +73,9 @@ To change a password: make a new one, run `alter role game_server password '…'
 
 `test:server` and `test:live` use the same test tables, so run one at a time.
 
-## Sample records
+## Starting again
 
-The past champions, and the challenges Arjun has seen off, are made up so the game doesn't start empty. Sample people can't sign in. Their matches were played by the real engine and kept because Arjun won.
-
-To give the crown back to Arjun after a single test win, run [reset-crown.sql](reset-crown.sql) in the SQL editor, then `npm run db:seed` and `npm run db:samples`.
-
-To remove the sample people before launch, run [remove-samples.sql](remove-samples.sql) in the SQL editor. It leaves the past champions, whose records are also made up; change those in `src/lib/starters.ts`.
+The game starts with Arjun as champion and no history. To wipe test matches and go back to that, run [start-fresh.sql](start-fresh.sql) in the SQL editor. It keeps people's accounts, and stops if it would delete more real matches than you allow.
 
 ## Changing the database
 

@@ -54,7 +54,13 @@ type InningsInput = {
   maxWickets: number; target: number | null; superOver: boolean; squad: Squad; names: Map<string, string>;
   /** Which side of this innings a user is calling. The other side (or both) plays the recommended calls. */
   control: { side: "bat" | "bowl"; decisions: Map<string, Decision>; everyBowler: boolean } | null;
+  /** Play on from the start of this over. */
+  from?: Stage;
+  /** Only the score is wanted, so the balls aren't kept or described. */
+  scoreOnly?: boolean;
 };
+/** The state of play at the start of an over in one of the two main innings. */
+export type Stage = { innings: 0 | 1; over: number; score: InningsScore; batters: [string, string]; faced: Map<string, number> };
 
 function wicketFor(rnd: () => number, x: { striker: string; nonStriker: string; bowler: string; spin: boolean; keeper: string; fielders: string[] }): Wicket {
   const outfield = x.fielders.filter((f) => f !== x.bowler && f !== x.keeper);
@@ -73,21 +79,22 @@ function wicketFor(rnd: () => number, x: { striker: string; nonStriker: string; 
 }
 
 function playInnings(g: InningsInput): InningsLog & { pending: DecisionPoint | null } {
-  const { order, target, squad, names, control } = g;
+  const { order, target, squad, names, control, from } = g;
   let overs = g.overs;
   let bat = INTENT.balanced, plan: keyof typeof BOWL_PLAN | null = null, pending: DecisionPoint | null = null;
   const balls: BallEvent[] = [];
-  const score: InningsScore = { runs: 0, wickets: 0, balls: 0 };
+  const score: InningsScore = from ? { ...from.score } : { runs: 0, wickets: 0, balls: 0 };
   const maxBalls = overs.length * 6;
   const nameOf = (id: string) => names.get(id) ?? id;
   const keeper = g.fielders.map((id) => squad.get(id)!).filter((p) => p.keeper).sort((a, b) => b.career.matches - a.career.matches)[0]?.id ?? g.fielders[0]!;
-  const faced = new Map<string, number>();
+  const faced = new Map(from?.faced);
   const made = new Map<string, number>();
   const taken = new Map<string, number>();
-  let a = order[0]!, b = order[1]!, next = 2, freeHit = false, seq = 0, done = false;
+  let a = from?.batters[0] ?? order[0]!, b = from?.batters[1] ?? order[1]!, next = 2 + score.wickets, freeHit = false, seq = 0, done = false;
 
-  for (let o = 0; o < overs.length && !done; o++) {
-    const askPlan = isPoint(o, g.superOver);
+  for (let o = from?.over ?? 0; o < overs.length && !done; o++) {
+    // Playing on from the middle, the calls are made afresh.
+    const askPlan = isPoint(o, g.superOver) || o === from?.over;
     // A bowler the user picked stays picked, even if they later stop choosing every over.
     const everyOver = control?.side === "bowl" && !g.superOver && (control.everyBowler || control.decisions.has(`${g.index}:${o}`));
     if (askPlan || everyOver) {
@@ -108,6 +115,8 @@ function playInnings(g: InningsInput): InningsLog & { pending: DecisionPoint | n
       }
       if (pending) break;
     }
+    // Replays use the same random numbers for the same over, so two of them differ by what happened and not by luck.
+    if (g.scoreOnly) seq = o * 16;
     const phase = g.superOver ? 2 : phaseOf(o);
     const r = refs[phase]!, e = extras[phase]!;
     const bowler = overs[o]!, bw = sim.players[bowler]!;
@@ -195,6 +204,7 @@ function playInnings(g: InningsInput): InningsLog & { pending: DecisionPoint | n
       if (score.balls >= maxBalls && legal >= 6) done = true;
       if (legal === 6 && !done) [a, b] = [b, a];
 
+      if (g.scoreOnly) continue;
       const spoken = { batter: nameOf(striker), bowler: nameOf(bowler), fielder: wicket?.fielder ? nameOf(wicket.fielder) : null, out: nameOf(wicket?.out ?? striker), spin, ball, wicket, u: rnd() };
       balls.push({
         over: o, legal, striker, nonStriker, bowler, ball, runs, batRuns, wicket, freeHit: wasFreeHit,
@@ -280,8 +290,44 @@ export function firstInnings(seed: number, batting: Lineup, field: Lineup, playe
   const squad: Squad = new Map(players.map((p) => [p.id, p]));
   return playInnings({
     seed, index: 0, batting: "challenger", squad, names: new Map(), order: batting.order, overs: field.overs, fielders: field.order,
-    candidates: field.order.filter((id) => squad.get(id)!.bowl !== null), maxWickets: 10, target: null, superOver: false, control: null,
+    candidates: field.order.filter((id) => squad.get(id)!.bowl !== null), maxWickets: 10, target: null, superOver: false, control: null, scoreOnly: true,
   }).score;
+}
+
+/** The start of every over bowled in the two main innings. */
+export function stages(log: MatchLog, sheet: Record<Side, Lineup>): Stage[] {
+  const out: Stage[] = [];
+  for (const [k, i] of log.innings.filter((x) => !x.superOver).entries()) {
+    const faced = new Map<string, number>();
+    let last: BallEvent | null = null;
+    for (const b of i.balls) {
+      if (b.over !== last?.over) {
+        out.push({
+          innings: k as 0 | 1, over: b.over, faced: new Map(faced),
+          score: last ? last.score : { runs: 0, wickets: 0, balls: 0 },
+          batters: last ? last.next! : [sheet[i.batting].order[0]!, sheet[i.batting].order[1]!],
+        });
+      }
+      if (b.ball !== "wd") faced.set(b.striker, (faced.get(b.striker) ?? 0) + 1);
+      last = b;
+    }
+  }
+  return out;
+}
+
+/** Plays the rest of a match from one stage, with the recommended calls. Null is a tie. `firstTotal` is only needed in the second innings. */
+export function playOn(seed: number, x: { champion: Lineup; challenger: Lineup; battingFirst: Side; squad: Map<string, Player> }, stage: Stage, firstTotal: number): Side | null {
+  const run = (index: number, batting: Side, target: number | null, from?: Stage) => {
+    const field = x[other(batting)];
+    return playInnings({
+      seed, index, batting, target, from, squad: x.squad, names: new Map(), order: x[batting].order, overs: field.overs, fielders: field.order,
+      candidates: field.order.filter((id) => x.squad.get(id)!.bowl !== null), maxWickets: 10, superOver: false, control: null, scoreOnly: true,
+    }).score.runs;
+  };
+  const chaser = other(x.battingFirst);
+  const first = stage.innings === 0 ? run(0, x.battingFirst, null, stage) : firstTotal;
+  const second = run(1, chaser, first + 1, stage.innings === 1 ? stage : undefined);
+  return second === first ? null : second > first ? chaser : x.battingFirst;
 }
 
 /** The same match with every remaining call made for the user. */

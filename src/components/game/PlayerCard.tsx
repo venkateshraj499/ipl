@@ -1,3 +1,4 @@
+import { xiOf } from "@/lib/names";
 import type { Availability } from "@/lib/rules/team";
 import { overallOf } from "@/lib/tiers";
 import { formatPrice, type Player } from "@/lib/types";
@@ -50,7 +51,7 @@ export function PlayerCard({ player: p, opponent, availability: a, onToggle, onO
       </p>
       {p.role === "AR" && <p className={`text-sm ${off ? "text-muted" : ""}`}>Bat {p.bat}, bowl {p.bowl}</p>}
       {p.overseas && <p className={`text-sm ${off ? "text-muted" : ""}`}>Overseas, {p.country}</p>}
-      {a.state === "champion" && <p className="flex items-center gap-1.5 text-sm text-crown"><Crown className="size-3.5 shrink-0 text-crown" />In {opponent}’s XI</p>}
+      {a.state === "champion" && <p className="flex items-center gap-1.5 text-sm text-crown"><Crown className="size-3.5 shrink-0 text-crown" />In {xiOf(opponent)}</p>}
       {a.state === "blocked" && <p className="text-sm">{a.reason}</p>}
       {picked && <p className="text-sm font-semibold">In your XI</p>}
     </>

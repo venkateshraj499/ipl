@@ -1,12 +1,12 @@
 import { playOut } from "@/lib/match/engine";
-import { reviewLoss } from "@/lib/match/review";
+import { reviewMatch } from "@/lib/match/review";
 import { rng } from "@/lib/match/rng";
 import { ABANDONED, callToss, chooseInnings, decided, everyBowler, finished, inputOf, logOf, scores, settlesAt, shortMargin, started, view, type StoredMatch as Stored } from "@/lib/match/stored";
 import { catalogue, championXIs } from "@/lib/mock/catalogue";
-import { ARJUN, netsTeam, pastDates, pastReigns, playersOf, sampleMatches } from "@/lib/mock/fixtures";
+import { ARJUN, ARJUN_HELD, playersOf, practiceTeams, sampleMatches } from "@/lib/mock/fixtures";
 import { autoLineup, lineupIssues, reconcile } from "@/lib/rules/lineup";
 import { fillXI, teamIssues } from "@/lib/rules/team";
-import type { BuildState, Challenge, Champion, Coin, Decision, HomeState, Lineup, LossReview, Match, MatchMode, MatchOutcome, MatchSummary, Opponent, PracticeTeam, Profile, Reign, Side, TeamSheet } from "@/lib/types";
+import type { BuildState, Challenge, Champion, Coin, Decision, HomeState, Lineup, MatchReview, Match, MatchMode, MatchOutcome, MatchSummary, Opponent, PracticeTeam, Profile, Reign, Side, TeamSheet } from "@/lib/types";
 import { GameError, type GameApi } from "./GameApi";
 
 export const scenarios = {
@@ -113,7 +113,7 @@ function championOf(s: Saved, now: number): Champion {
     return { name, teamName: `${name}’s XI`, xi: championXIs.ravi, defences: fresh ? 0 : 2, since: fresh ? now - MIN : now - 2 * HOUR, protectedUntil };
   }
   if (s.scenario === "shield") return { name: "Meera", teamName: "Meera’s XI", xi: championXIs.meera, defences: s.defended ?? 0, since: now - MIN, protectedUntil };
-  return { name: ARJUN.name, teamName: ARJUN.teamName, xi: ARJUN.xi, defences: ARJUN.defences + (s.defended ?? 0), since: now - ARJUN.hours * HOUR, protectedUntil };
+  return { name: ARJUN.name, teamName: ARJUN.teamName, xi: ARJUN.xi, defences: ARJUN_HELD.defences + (s.defended ?? 0), since: now - ARJUN_HELD.hours * HOUR, protectedUntil };
 }
 
 function opponentOf(s: Saved, vs: string | null, now: number): Opponent {
@@ -121,7 +121,7 @@ function opponentOf(s: Saved, vs: string | null, now: number): Opponent {
     const c = championOf(s, now);
     return { id: null, name: c.name, teamName: c.teamName, xi: c.xi };
   }
-  const r = [netsTeam, ...pastReigns, { ...ARJUN, id: "arjun" }].find((x) => x.id === vs);
+  const r = [...practiceTeams, ARJUN].find((x) => x.id === vs);
   if (!r) throw new GameError("notFound", "That team isn’t available to practise against.");
   return { id: vs, name: r.name, teamName: r.teamName, xi: r.xi };
 }
@@ -186,7 +186,7 @@ const sampleCache = new Map<string, StoredMatch>();
 function sample(x: (typeof sampleMatches)[number], now: number): StoredMatch {
   const hit = sampleCache.get(x.id);
   if (hit) return hit;
-  const o = x.vs === "nets" ? netsTeam : pastReigns.find((r) => r.id === x.vs)!;
+  const o = [...practiceTeams, ARJUN].find((t) => t.id === x.vs)!;
   const mine = fillXI([], catalogue, { locked: new Set(o.xi.map((p) => p.id)), lostXIs: [] }, rng(x.xiSeed))!;
   const at = now - x.hoursAgo * HOUR;
   const m: StoredMatch = {
@@ -207,7 +207,7 @@ const allMatches = (s: Saved, now: number) => [...(s.matches ?? []), ...(s.viewe
 export class MockGameApi implements GameApi {
   private listeners = new Set<() => void>();
   /** Finished matches never change, so each is worked out once. */
-  private reviews = new Map<string, Promise<LossReview>>();
+  private reviews = new Map<string, Promise<MatchReview>>();
 
   private write(s: Saved) {
     try {
@@ -356,14 +356,14 @@ export class MockGameApi implements GameApi {
     return ready;
   }
 
-  async getReview(id: string): Promise<LossReview> {
+  async getReview(id: string): Promise<MatchReview> {
     const m = this.find(await this.read(), id);
     const log = logOf(m);
-    if (log?.result?.winner !== "champion") throw new GameError("notFound", "There’s nothing to review in this match.");
+    if (!log?.result) throw new GameError("notFound", "This match isn’t over.");
     let review = this.reviews.get(id);
     if (!review) {
       let since = Date.now();
-      review = reviewLoss(inputOf(m), log, async () => {
+      review = reviewMatch(inputOf(m), log, async () => {
         if (Date.now() - since < 12) return;
         await this.wait(0);
         since = Date.now();
@@ -416,25 +416,20 @@ export class MockGameApi implements GameApi {
     const champ = championOf(s, now);
     const held = s.title || isMine(s) || s.scenario === "shield";
     const arjunTo = held ? champ.since : null;
-    const arjunFrom = now - ARJUN.hours * HOUR;
-    const dates = new Map(pastDates(arjunFrom).map((d) => [d.id, d]));
-    const past: Reign[] = pastReigns.map((r, i) => ({
-      id: r.id, name: r.name, teamName: r.teamName, xi: r.xi, defences: r.defences, strength: r.strength,
-      from: dates.get(r.id)!.from, to: dates.get(r.id)!.to, tookFrom: pastReigns[i - 1]?.name ?? null, lostTo: pastReigns[i + 1]?.name ?? ARJUN.name,
-    }));
+    const arjunFrom = now - ARJUN_HELD.hours * HOUR;
     const arjun: Reign = {
-      id: "arjun", name: ARJUN.name, teamName: ARJUN.teamName, xi: ARJUN.xi, defences: ARJUN.defences + (s.defended ?? 0), strength: ARJUN.strength,
-      from: arjunFrom, to: arjunTo, tookFrom: pastReigns.at(-1)!.name, lostTo: held ? champ.name : null,
+      id: ARJUN.id, name: ARJUN.name, teamName: ARJUN.teamName, xi: ARJUN.xi, defences: ARJUN_HELD.defences + (s.defended ?? 0), strength: ARJUN.strength,
+      from: arjunFrom, to: arjunTo, tookFrom: null, lostTo: held ? champ.name : null,
     };
     const current: Reign[] = held ? [{ id: "current", name: champ.name, teamName: champ.teamName, xi: champ.xi, defences: champ.defences, strength: 45, from: champ.since, to: null, tookFrom: ARJUN.name, lostTo: null }] : [];
-    return { now, reigns: [...current, arjun, ...past.reverse()] };
+    return { now, reigns: [...current, arjun] };
   }
 
   async getPracticeTeams(): Promise<PracticeTeam[]> {
     const { reigns } = await this.getReigns();
     const level = (x: number) => (x < 30 ? "Easy" : x < 46 ? "Medium" : "Hard") as PracticeTeam["level"];
     return [
-      { id: netsTeam.id, name: netsTeam.name, teamName: netsTeam.teamName, xi: netsTeam.xi, level: level(netsTeam.strength), defences: null },
+      ...practiceTeams.map((t) => ({ id: t.id, name: t.name, teamName: t.teamName, xi: t.xi, level: level(t.strength), defences: null })),
       ...reigns.filter((r) => r.to !== null).sort((a, b) => a.strength - b.strength).map((r) => ({ id: r.id, name: r.name, teamName: r.teamName, xi: r.xi, level: level(r.strength), defences: r.defences })),
     ];
   }

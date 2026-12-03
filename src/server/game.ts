@@ -7,7 +7,7 @@ import { ABANDONED, callToss, chooseInnings, decided, everyBowler, finished, inp
 import { isPlayer, playersOf } from "@/lib/players";
 import { lineupIssues, reconcile } from "@/lib/rules/lineup";
 import { teamIssues } from "@/lib/rules/team";
-import { netsTeam } from "@/lib/starters";
+import { practiceTeams } from "@/lib/starters";
 import type { Attempts, BuildState, Challenge, Champion, Coin, Decision, DecisionPoint, HomeState, Lineup, Match, MatchLog, MatchMode, MatchOutcome, MatchSummary, Opponent, PracticeTeam, Profile, Reign, Side } from "@/lib/types";
 import type { Db, Sql } from "./db";
 import type { User } from "./users";
@@ -269,7 +269,8 @@ export async function getBuild(sql: Sql, user: User | null, vs: string | null): 
   });
 }
 async function practiceOpponent(sql: Db, id: string): Promise<Opponent> {
-  if (id === netsTeam.id) return { id, name: netsTeam.name, teamName: netsTeam.teamName, xi: netsTeam.xi };
+  const team = practiceTeams.find((t) => t.id === id);
+  if (team) return { id, name: team.name, teamName: team.teamName, xi: team.xi };
   const [r] = await sql<ReignRow[]>`select * from reigns where id = ${id} and ended_at is not null`;
   if (!r) throw new GameError("notFound", "That team isn’t available to practise against.");
   return opponentOf(r, r.id);
@@ -369,7 +370,7 @@ export async function getPracticeTeams(sql: Sql): Promise<PracticeTeam[]> {
   return settled(sql, async () => {
     const rows = (await reignRows(sql)).filter((r) => r.ended_at !== null).sort((a, b) => a.strength - b.strength);
     return [
-      { id: netsTeam.id, name: netsTeam.name, teamName: netsTeam.teamName, xi: netsTeam.xi, level: level(netsTeam.strength), defences: null },
+      ...practiceTeams.map((t) => ({ id: t.id, name: t.name, teamName: t.teamName, xi: t.xi, level: level(t.strength), defences: null })),
       ...rows.map((r) => ({ ...opponentOf(r, r.id), id: r.id, level: level(r.strength), defences: r.defences })),
     ];
   });

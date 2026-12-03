@@ -1,3 +1,4 @@
+import { xiOf } from "@/lib/names";
 import { scoreText } from "@/lib/match/summary";
 import { byMargin } from "@/lib/match/view";
 import { formatOvers, type Match, type Side } from "@/lib/types";
@@ -74,7 +75,7 @@ function xiColumn(c: CanvasRenderingContext2D, m: Match, side: Side, x: number, 
   c.fillRect(x, y, 5, step * 12);
   c.fillStyle = C.muted;
   c.font = body(px * 0.92);
-  c.fillText(`${m[side].name}’s XI`.replace("You’s", "Your"), x + 20, y + step * 0.75);
+  c.fillText(xiOf(m[side].name).replace("You’s", "Your"), x + 20, y + step * 0.75);
   m[side].order.forEach((id, i) => {
     c.fillStyle = C.chalk;
     fit(c, names.get(id)!, w - 24, (p) => body(p), px);

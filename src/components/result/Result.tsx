@@ -18,8 +18,8 @@ import { resultText, tossText } from "@/lib/match/view";
 import { shortNames } from "@/lib/names";
 import { withVs } from "@/lib/routes";
 import type { Match, Side } from "@/lib/types";
-import { LossReview } from "./LossReview";
 import { ShareSheet } from "./ShareSheet";
+import { Summary } from "./Summary";
 
 export function Result({ id }: { id: string }) {
   const fetch = useCallback((api: GameApi) => api.getMatch(id), [id]);
@@ -171,7 +171,7 @@ function ResultReady({ match }: { match: Match }) {
           <Performers match={match} nameOf={nameOf} star={star.name} />
         </div>
       </div>
-      {!won && <LossReview match={match} nameOf={nameOf} />}
+      <Summary match={match} nameOf={nameOf} />
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <Worm innings={log.innings} names={{ champion: match.champion.name, challenger: match.challenger.name }} />
         <MatchTabs match={match} innings={log.innings} nameOf={nameOf} live={false} />

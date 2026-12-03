@@ -126,15 +126,19 @@ export type ReviewArea = {
   id: ReviewAreaId;
   /** Runs a match this part is worth against theirs. Negative when theirs is better. */
   runs: number;
-  /** Average rating, and the lowest-rated player in the loser's part. */
+  /** Average rating, and the lowest-rated player in the challenger's part. */
   yours: number;
   theirs: number;
   weakest: { id: string; rating: number };
 };
-/** Why the challenger lost, measured by replaying the two teams many times. */
-export type LossReview = {
-  /** Share of matches this XI would win against that one, 0 to 1. */
+/** The challenger's chance of winning, 0 to 1, at the start of an over (0-based). `innings` is 2 for the Super Over. */
+export type ChancePoint = { innings: number; over: number; chance: number };
+/** Why a match went the way it did, measured by replaying it many times. */
+export type MatchReview = {
+  /** Share of matches this XI would win against that one after the same toss, 0 to 1. */
   winChance: number;
+  /** One for each over, then the result. */
+  chances: ChancePoint[];
   /** The first innings against what that side usually makes batting first in this match-up. */
   par: { side: Side; made: number; usual: number };
   areas: ReviewArea[];

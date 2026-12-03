@@ -1,9 +1,9 @@
 import { catalogue } from "@/lib/players";
 import { autoLineup } from "@/lib/rules/lineup";
-import { ARJUN, pastDates, pastReigns } from "@/lib/starters";
+import { ARJUN } from "@/lib/starters";
 import type { Sql } from "./db";
 
-/** Loads the catalogue, and the starting champions if there are none yet. Safe to run again. */
+/** Loads the catalogue, and the first champion if there is none yet. Safe to run again. */
 export async function seed(sql: Sql): Promise<{ players: number; reigns: number }> {
   return sql.begin(async (tx) => {
     const rows = catalogue.map((p) => ({
@@ -15,17 +15,8 @@ export async function seed(sql: Sql): Promise<{ players: number; reigns: number 
     await tx`update players set active = false where active and id <> all(${rows.map((r) => r.id)})`;
     const [any] = await tx`select 1 from reigns limit 1`;
     if (any) return { players: rows.length, reigns: 0 };
-
-    const now = Date.now();
-    const dates = new Map(pastDates(now).map((d) => [d.id, d]));
-    for (const r of pastReigns) {
-      const l = autoLineup(r.xi);
-      const d = dates.get(r.id)!;
-      await tx`insert into reigns (id, name, team_name, batting, overs, defences, strength, started_at, ended_at) values (${r.id}, ${r.name}, ${r.teamName}, ${l.order}, ${l.overs}, ${r.defences}, ${r.strength}, ${new Date(d.from)}, ${new Date(d.to)})`;
-    }
-    // The first champion's defences are counted from real challenges only.
     const l = autoLineup(ARJUN.xi);
-    await tx`insert into reigns (id, name, team_name, batting, overs, strength, started_at) values ('arjun', ${ARJUN.name}, ${ARJUN.teamName}, ${l.order}, ${l.overs}, ${ARJUN.strength}, ${new Date(now)})`;
-    return { players: rows.length, reigns: pastReigns.length + 1 };
+    await tx`insert into reigns (id, name, team_name, batting, overs, strength, started_at) values (${ARJUN.id}, ${ARJUN.name}, ${ARJUN.teamName}, ${l.order}, ${l.overs}, ${ARJUN.strength}, now())`;
+    return { players: rows.length, reigns: 1 };
   });
 }

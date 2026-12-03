@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { catalogue } from "@/lib/players";
-import { addSamples } from "@/server/samples";
 import type { Decision, HomeState, Match, PracticeTeam, Profile, Reign } from "@/lib/types";
 import { attempts, browser, endShield, force, pool, reset, result, start, toss, xiFor } from "./setup";
 
@@ -358,7 +357,7 @@ describe("the crown", () => {
     expect(p.history).toMatchObject([{ id: won, kind: "title", opponent: "Arjun", outcome: "won" }]);
     expect((await b.call<Profile>("getProfile")).lastLostXI).toHaveLength(11);
     const { reigns } = await b.call<{ reigns: Reign[] }>("getReigns");
-    expect(reigns.map((r) => r.name)).toEqual(["Asha", "Arjun", "Sana", "Kabir", "Dev", "Priya", "Cricket Crown"]);
+    expect(reigns.map((r) => r.name)).toEqual(["Asha", "Arjun"]);
     expect(reigns[0]).toMatchObject({ to: null, tookFrom: "Arjun", lostTo: null, defences: 1 });
     expect(reigns[1]).toMatchObject({ lostTo: "Asha", defences: 0 });
     const teams = await b.call<PracticeTeam[]>("getPracticeTeams");
@@ -371,26 +370,21 @@ describe("the crown", () => {
   });
 });
 
-describe("sample records", () => {
-  it("fills an empty game, counts as defences, and can be taken out again", async () => {
-    const b = await browser(sql);
-    await addSamples(sql);
-    const h = await home(b);
-    expect(h.champion).toMatchObject({ name: "Arjun", defences: 8, protectedUntil: null });
-    expect(h.recent.map((r) => r.challenger)).toEqual(["Kiran", "Meera", "Sana", "Farhan"]);
-    expect(h.recent.every((r) => r.outcome === "defended" && r.at < h.now)).toBe(true);
-    const { reigns } = await b.call<{ reigns: Reign[] }>("getReigns");
-    for (const [k, r] of reigns.entries()) expect(r.to).toBe(k ? reigns[k - 1]!.from : null);
-    await addSamples(sql);
-    expect((await home(b)).champion.defences).toBe(8);
+describe("starting again", () => {
+  const fresh = readFileSync("supabase/start-fresh.sql", "utf8").replaceAll("game.", "game_test.").replace(/update public\.live.*\n/, "").replace(/^(begin|commit);$/gm, "");
+  it("leaves Arjun as the only champion, and refuses to delete matches nobody agreed to lose", async () => {
     const a = await browser(sql, "Asha");
-    await result(sql, a, "champion");
-    expect((await home(b)).champion.defences).toBe(9);
-    await expect(addSamples(sql)).rejects.toThrow("Real matches");
-    await sql.unsafe(readFileSync("supabase/remove-samples.sql", "utf8").replaceAll("game.", "game_test."));
-    const after = await home(b);
-    expect(after.champion.defences).toBe(1);
-    expect(after.recent.map((r) => r.challenger)).toEqual(["Asha"]);
+    await result(sql, a, "challenger");
+    await expect(sql.unsafe(fresh)).rejects.toThrow("1 real title matches would be lost");
+    expect((await home(a)).champion.name).toBe("Asha");
+    await sql.unsafe(fresh.replace("int := 0", "int := 1"));
+    const h = await home(a);
+    expect(h.champion).toMatchObject({ name: "Arjun", defences: 0, protectedUntil: null });
+    expect(h.recent).toEqual([]);
+    expect(h.viewer).toMatchObject({ name: "Asha" });
+    const { reigns } = await a.call<{ reigns: Reign[] }>("getReigns");
+    expect(reigns).toMatchObject([{ id: "arjun", tookFrom: null, lostTo: null, to: null }]);
+    await start(a);
   });
 });
 

@@ -4,7 +4,8 @@ import { check, open, saved, sizes, skipToResult, toss } from "./helpers";
 const pages: [string, string, string, Parameters<typeof open>[2]][] = [
   ["practice", "/practice", "Practice", {}],
   ["hall of fame", "/hall-of-fame", "Hall of Fame", {}],
-  ["a reign", "/hall-of-fame/kabir", "Kabir’s Finishers", {}],
+  ["a reign", "/hall-of-fame/arjun", "Arjun’s Invincibles", {}],
+  ["a past reign", "/hall-of-fame/arjun", "Arjun’s Invincibles", { scenario: "champion" }],
   ["profile", "/profile", "Ravi", {}],
   ["guest profile", "/profile", "Guest", { scenario: "guest" }],
   ["champion profile", "/profile", "Ravi", { scenario: "justWon", change: { shieldUntil: Date.now() + 2_000_000 } }],
@@ -17,7 +18,7 @@ for (const size of sizes) {
     test(`${name} on ${size}`, async ({ page }) => {
       const errors = await open(page, url, { ...opts, size });
       await expect(page.getByRole("heading", { level: 1, name: h1, exact: true })).toBeVisible();
-      if (url === "/result/sample-2") await expect(page.getByRole("heading", { name: "What to change" })).toBeVisible({ timeout: 20_000 });
+      if (url.startsWith("/result/")) await expect(page.getByRole("heading", { name: "Your chance of winning" })).toBeVisible({ timeout: 20_000 });
       await check(page, errors);
       await page.screenshot({ path: `test-results/${name.replaceAll(" ", "-")}-${size}.png`, fullPage: true });
     });
@@ -62,15 +63,15 @@ test("a guest plays a whole practice match without signing in", async ({ page })
 });
 
 test("a past reign leads to practice against it", async ({ page }) => {
-  await open(page, "/hall-of-fame");
-  await page.getByRole("link", { name: /Priya’s/ }).first().click();
+  await open(page, "/hall-of-fame", { scenario: "champion" });
+  await page.getByRole("link", { name: /Arjun’s Invincibles/ }).first().click();
   const xi = page.getByRole("region", { name: "The XI" }).getByRole("button");
   await expect(xi).toHaveCount(11);
   await xi.first().click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Practise against this XI" }).click();
-  await expect(page).toHaveURL(/\/build\?vs=priya/);
+  await expect(page).toHaveURL(/\/build\?vs=arjun/);
 });
 
 test("profile: rename, settings, ad attempt, history and sign out", async ({ page }) => {
@@ -96,7 +97,7 @@ test("profile: rename, settings, ad attempt, history and sign out", async ({ pag
   await expect(page.getByLabel("Match sounds")).toBeChecked();
   await expect(page.getByRole("radio", { name: "20 sec" })).toBeChecked();
 
-  await page.getByRole("link", { name: /Lost to Sana/ }).click();
+  await page.getByRole("link", { name: /Lost to Arjun/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Crown defended" })).toBeVisible();
   await page.getByRole("button", { name: "Watch again" }).click();
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();

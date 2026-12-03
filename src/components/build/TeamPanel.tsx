@@ -2,6 +2,7 @@
 
 import { Tabs } from "radix-ui";
 import { ratingColour } from "@/components/game/Rating";
+import { xiOf } from "@/lib/names";
 import { RULES, tally } from "@/lib/rules/team";
 import { overallOf } from "@/lib/tiers";
 import { formatPrice, type Opponent, type Player, type Role } from "@/lib/types";
@@ -42,7 +43,7 @@ export function TeamPanel({ xi, opponent, onRemove, onOpen, onNeed }: Props) {
     <Tabs.Root defaultValue="mine">
       <Tabs.List aria-label="Teams" className="flex">
         <Tabs.Trigger value="mine" className={tab}>Your XI ({xi.length})</Tabs.Trigger>
-        <Tabs.Trigger value="opponent" className={tab}>{opponent.id === "nets" ? "Nets XI" : `${opponent.name}’s XI`}</Tabs.Trigger>
+        <Tabs.Trigger value="opponent" className={tab}>{xiOf(opponent.name)}</Tabs.Trigger>
       </Tabs.List>
       <Tabs.Content value="mine">
         <ol>

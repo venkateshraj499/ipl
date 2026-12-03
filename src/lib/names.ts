@@ -18,3 +18,7 @@ export function shortNames(players: Pick<Player, "id" | "name">[]): Map<string, 
   for (const p of players) count.set(short(p.name), (count.get(short(p.name)) ?? 0) + 1);
   return new Map(players.map((p) => [p.id, count.get(short(p.name))! > 1 ? p.name : short(p.name)]));
 }
+
+export const possessive = (name: string) => `${name}${name.endsWith("s") ? "’" : "’s"}`;
+/** "Arjun’s XI", but a practice side already called an XI keeps its name. */
+export const xiOf = (name: string) => (name.endsWith(" XI") ? name : `${possessive(name)} XI`);

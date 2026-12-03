@@ -203,6 +203,11 @@ function Finished({ match, onConfirm, onReplay }: { match: Match; onConfirm: () 
   const lines = match.log!.innings.filter((i) => !i.superOver).map((i) => scorecard(i.balls, match[i.batting].order));
   const bat = lines.flatMap((c) => c.batting).find((b) => b.id === star);
   const bowl = lines.flatMap((c) => c.bowling).find((b) => b.id === star);
+  const { api } = useGame();
+  // Starts the summary now, so it's ready by the time the result page opens.
+  useEffect(() => {
+    api.getReview(match.id).catch(() => {});
+  }, [api, match.id]);
   const doing = [bat && bat.balls > 0 ? `${bat.runs} (${bat.balls})` : null, bowl ? `${bowl.wickets}/${bowl.runs}` : null].filter(Boolean).join(" and ");
   return (
     <section aria-label="Result" className="moment-in flex flex-col gap-4 rounded-md bg-board p-4">

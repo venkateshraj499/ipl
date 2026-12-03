@@ -40,7 +40,7 @@ export function ChallengeBlocked({ data, onShieldEnd, onAttemptReady, onAd, adBu
             onEnd={onShieldEnd}
           />
         )}
-        <ButtonLink href="/practice" full>{viewerIsChampion ? "Practise against past champions" : "Practise while you wait"}</ButtonLink>
+        <ButtonLink href="/practice" full>{viewerIsChampion ? "Practise another XI" : "Practise while you wait"}</ButtonLink>
       </div>
     );
   }

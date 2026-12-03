@@ -10,7 +10,7 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { LoadError, LoadingRows, OpenMatch } from "@/components/ui/States";
 import { GameError } from "@/lib/api/GameApi";
 import { useBuild, useGame } from "@/lib/api/GameProvider";
-import { shortNames } from "@/lib/names";
+import { possessive, shortNames } from "@/lib/names";
 import { withVs } from "@/lib/routes";
 import { autoLineup, oversBowled, reconcile } from "@/lib/rules/lineup";
 import type { HomeState, Lineup, MatchMode, Opponent, Player } from "@/lib/types";
@@ -106,7 +106,7 @@ function PreviewReady({ vs, home, opponent, xi, lineup }: Ready) {
             </ol>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Attack overs={theirs.overs} names={names} side="champion" label={`${opponent.name}’s bowling`} />
+            <Attack overs={theirs.overs} names={names} side="champion" label={`${possessive(opponent.name)} bowling`} />
             <Attack overs={lineup.overs} names={names} side="challenger" label="Your bowling" />
           </div>
         </section>

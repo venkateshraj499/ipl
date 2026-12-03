@@ -1,4 +1,4 @@
-import type { BuildState, Coin, Decision, HomeState, Lineup, LossReview, Match, MatchMode, PracticeTeam, Profile, Reign } from "@/lib/types";
+import type { BuildState, Coin, Decision, HomeState, Lineup, MatchReview, Match, MatchMode, PracticeTeam, Profile, Reign } from "@/lib/types";
 
 export type GameErrorCode = "signIn" | "isChampion" | "shield" | "noAttempts" | "matchOpen" | "illegalTeam" | "notFound" | "tooLate" | "badRequest";
 
@@ -25,8 +25,8 @@ export interface GameApi {
   /** Confirms a finished match. A title match can be confirmed once `settlesAt` has passed. */
   settle(id: string): Promise<Match>;
 
-  /** Why the challenger lost this match. Only for finished matches they lost. */
-  getReview(id: string): Promise<LossReview>;
+  /** Why a finished match went the way it did. */
+  getReview(id: string): Promise<MatchReview>;
 
   getReigns(): Promise<{ now: number; reigns: Reign[] }>;
   getPracticeTeams(): Promise<PracticeTeam[]>;

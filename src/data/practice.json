@@ -1,5 +1,5 @@
 {
- "reigns": [
+ "teams": [
   {
    "id": "house",
    "teamName": "Best IPL XI",
@@ -19,8 +19,8 @@
    "strength": 40
   },
   {
-   "id": "priya",
-   "teamName": "Priya’s Powerplay",
+   "id": "powerplay",
+   "teamName": "Powerplay XI",
    "xi": [
     "72861603",
     "dcce6f09",
@@ -37,8 +37,8 @@
    "strength": 37
   },
   {
-   "id": "dev",
-   "teamName": "Dev’s Spin Web",
+   "id": "spin",
+   "teamName": "Spin XI",
    "xi": [
     "b17e2f24",
     "e1d1b294",
@@ -55,8 +55,8 @@
    "strength": 37
   },
   {
-   "id": "kabir",
-   "teamName": "Kabir’s Finishers",
+   "id": "finishers",
+   "teamName": "Finishers XI",
    "xi": [
     "8b3e9c7c",
     "99b75528",
@@ -73,8 +73,8 @@
    "strength": 31
   },
   {
-   "id": "sana",
-   "teamName": "Sana’s Strikers",
+   "id": "strikers",
+   "teamName": "Strikers XI",
    "xi": [
     "6c19c6e5",
     "919a3be2",

@@ -118,29 +118,29 @@ for (const [k, xi] of Object.entries(champions)) {
 // Strength is how often a team beats Arjun's, so Arjun's own is 50.
 const T = makeTeam(arjun.map((i) => players.get(i)!));
 
-// Sample past reigns, oldest first. Each champion shares no player with the one they beat.
-const REIGNS: [string, string, string[]][] = [
+// Teams to practise against. Each shares no player with the one before, and the last none with Arjun's.
+const PRACTICE: [string, string, string[]][] = [
   ["house", "Best IPL XI", ["Chris Gayle", "Virat Kohli", "MS Dhoni"]],
-  ["priya", "Priya’s Powerplay", ["David Warner", "Rohit Sharma", "Dinesh Karthik", "Rashid Khan"]],
-  ["dev", "Dev’s Spin Web", ["Sunil Narine", "KL Rahul", "Yuzvendra Chahal", "Piyush Chawla"]],
-  ["kabir", "Kabir’s Finishers", ["Jos Buttler", "Andre Russell", "Kieron Pollard"]],
-  ["sana", "Sana’s Strikers", ["Yashasvi Jaiswal", "Rishabh Pant", "Ravindra Jadeja", "Zaheer Khan"]],
+  ["powerplay", "Powerplay XI", ["David Warner", "Rohit Sharma", "Dinesh Karthik", "Rashid Khan"]],
+  ["spin", "Spin XI", ["Sunil Narine", "KL Rahul", "Yuzvendra Chahal", "Piyush Chawla"]],
+  ["finishers", "Finishers XI", ["Jos Buttler", "Andre Russell", "Kieron Pollard"]],
+  ["strikers", "Strikers XI", ["Yashasvi Jaiswal", "Rishabh Pant", "Ravindra Jadeja", "Zaheer Khan"]],
 ];
 let previous: string[] = [];
-const reigns = REIGNS.map(([id, teamName, names]) => {
+const practice = PRACTICE.map(([id, teamName, names]) => {
   const own = names.map(idOf);
-  for (const i of own) if (previous.includes(i)) throw new Error(`${teamName} shares a player with the champion before`);
-  const xi = fill(names, [...previous, ...(id === "sana" ? arjun : [])]);
+  for (const i of own) if (previous.includes(i)) throw new Error(`${teamName} shares a player with the team before`);
+  const xi = fill(names, [...previous, ...(id === "strikers" ? arjun : [])]);
   previous = xi;
   return { id, teamName, xi, strength: Math.round(100 * duel(makeTeam(xi.map((i) => players.get(i)!)), T, 10000, rng(3))) };
 });
-for (const i of arjun) if (previous.includes(i)) throw new Error("arjun shares a player with sana");
-for (const r of reigns) console.log(`${r.teamName} ₹${cost(r.xi)}cr, overseas ${r.xi.filter((i) => attrs[i]!.overseas).length}, bowlers ${r.xi.filter(canBowl).length}, keepers ${r.xi.filter((i) => attrs[i]!.keeper).length}, beats Arjun ${r.strength}%: ${r.xi.map((i) => attrs[i]!.name).join(", ")}`);
+for (const i of arjun) if (previous.includes(i)) throw new Error("arjun shares a player with strikers");
+for (const r of practice) console.log(`${r.teamName} ₹${cost(r.xi)}cr, overseas ${r.xi.filter((i) => attrs[i]!.overseas).length}, bowlers ${r.xi.filter(canBowl).length}, keepers ${r.xi.filter((i) => attrs[i]!.keeper).length}, beats Arjun ${r.strength}%: ${r.xi.map((i) => attrs[i]!.name).join(", ")}`);
 // A deliberately modest side for a first practice match.
 const nets = ["Naman Ojha", "Mandeep Singh", "Manoj Tiwary", "Manish Pandey", "Vijay Shankar", "Deepak Hooda", "Stuart Binny", "Rahul Tewatia", "Shadab Jakati", "Shahbaz Nadeem", "Tushar Deshpande"].map(idOf).sort((x, y) => position(x) - position(y));
 const netsTeam = { id: "nets", teamName: "Nets XI", xi: nets, strength: Math.round(100 * duel(makeTeam(nets.map((i) => players.get(i)!)), T, 10000, rng(3))) };
 console.log(`Nets XI ₹${cost(nets)}cr, bowlers ${nets.filter(canBowl).length}, strength ${netsTeam.strength}%`);
-writeJson(join(ROOT, "..", "src", "data", "reigns.json"), { reigns, nets: netsTeam }, true);
+writeJson(join(ROOT, "..", "src", "data", "practice.json"), { teams: practice, nets: netsTeam }, true);
 for (const [k, xi] of Object.entries(champions)) console.log(`${k} ₹${cost(xi)}cr, overseas ${xi.filter((i) => attrs[i]!.overseas).length}, beats Arjun ${(100 * duel(makeTeam(xi.map((i) => players.get(i)!)), T, 10000, rng(3))).toFixed(0)}%: ${xi.map((i) => attrs[i]!.name).join(", ")}`);
 
 writeJson(join(ROOT, "..", "src", "data", "champions.json"), champions, true);

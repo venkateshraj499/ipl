@@ -9,6 +9,7 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { Sheet } from "@/components/ui/Sheet";
 import { Toast } from "@/components/ui/Toast";
+import { possessive } from "@/lib/names";
 import { useBuild, useGame } from "@/lib/api/GameProvider";
 import { withVs } from "@/lib/routes";
 import { BANDS, bandOf, MARQUEE } from "@/lib/tiers";
@@ -109,7 +110,7 @@ function BuilderReady({ home, build, vs }: { home: HomeState; build: BuildState;
   function dropTaken() {
     const before = ids;
     save(ids.filter((id) => !ctx.locked.has(id)));
-    say(`${opponent.name}’s players removed`, before);
+    say(`${possessive(opponent.name)} players removed`, before);
   }
   function change(f: Filters) {
     setFilters(f);

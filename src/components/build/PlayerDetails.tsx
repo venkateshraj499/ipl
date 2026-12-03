@@ -3,6 +3,7 @@ import { barFill, Rating, ratingColour } from "@/components/game/Rating";
 import { Button } from "@/components/ui/Button";
 import { Meter } from "@/components/ui/Meter";
 import { Sheet } from "@/components/ui/Sheet";
+import { xiOf } from "@/lib/names";
 import type { Availability } from "@/lib/rules/team";
 import { overallOf, tierOf } from "@/lib/tiers";
 import { formatPrice, type Player } from "@/lib/types";
@@ -50,7 +51,7 @@ export function PlayerDetails({ player: p, opponent = "the champion", availabili
           </div>
           {a?.state === "open" && <Button className="whitespace-nowrap" onClick={() => onToggle?.(p)}>Add to XI</Button>}
           {a?.state === "picked" && <Button variant="secondary" className="whitespace-nowrap" onClick={() => onToggle?.(p)}>Remove from XI</Button>}
-          {a?.state === "champion" && <span className="text-right text-crown">In {opponent}’s XI</span>}
+          {a?.state === "champion" && <span className="text-right text-crown">In {xiOf(opponent)}</span>}
           {a?.state === "blocked" && <span className="text-right">{a.reason}</span>}
         </div>
         {p.role !== "BOWL" && <Phases title="Batting" overall={p.bat} phase={p.batPhase} />}

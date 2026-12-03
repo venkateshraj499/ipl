@@ -1,27 +1,14 @@
 import championsJson from "@/data/champions.json";
-import reignsJson from "@/data/reigns.json";
+import practiceJson from "@/data/practice.json";
 import { playersOf } from "@/lib/players";
 import type { Player } from "@/lib/types";
 
-// The champions the game starts with, and the practice nets team.
+/** The champion the game starts with. */
+export const ARJUN = { id: "arjun", name: "Arjun", teamName: "Arjun’s Invincibles", xi: playersOf(championsJson.arjun), strength: 50 };
 
-const HOUR = 3_600_000;
-const NAMES: Record<string, string> = { house: "Cricket Crown", priya: "Priya", dev: "Dev", kabir: "Kabir", sana: "Sana" };
-// Hours each past champion held the title, and challenges they saw off.
-const HELD: Record<string, [number, number]> = { house: [30, 4], priya: [71, 12], dev: [9, 2], kabir: [118, 21], sana: [44, 6] };
-
-export type PastReign = { id: string; name: string; teamName: string; xi: Player[]; defences: number; hours: number; strength: number };
-/** Oldest first. The reigning champion follows the last of these. */
-export const pastReigns: PastReign[] = reignsJson.reigns.map((r) => ({ ...r, xi: playersOf(r.xi), name: NAMES[r.id]!, hours: HELD[r.id]![0], defences: HELD[r.id]![1] }));
-export const netsTeam = { ...reignsJson.nets, name: "Nets XI", xi: playersOf(reignsJson.nets.xi) };
-export const ARJUN = { name: "Arjun", teamName: "Arjun’s Invincibles", xi: playersOf(championsJson.arjun), defences: 8, hours: 50, strength: 50 };
-
-/** Reign start and end times, newest last, ending when the current reign began. */
-export function pastDates(currentSince: number) {
-  let end = currentSince;
-  return [...pastReigns].reverse().map((r) => {
-    const span = { id: r.id, from: end - r.hours * HOUR, to: end };
-    end = span.from;
-    return span;
-  }).reverse();
-}
+/** Teams anyone can practise against. They have never held the crown. */
+export type PracticeXI = { id: string; name: string; teamName: string; xi: Player[]; strength: number };
+const team = (t: { id: string; teamName: string; xi: string[]; strength: number }): PracticeXI => ({ ...t, name: t.teamName, xi: playersOf(t.xi) });
+export const netsTeam = team(practiceJson.nets);
+/** Easiest first, after the nets. */
+export const practiceTeams = [netsTeam, ...practiceJson.teams.map(team).sort((a, b) => a.strength - b.strength)];

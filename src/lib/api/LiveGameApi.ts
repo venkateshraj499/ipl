@@ -1,7 +1,7 @@
-import { reviewLoss } from "@/lib/match/review";
+import { reviewMatch } from "@/lib/match/review";
 import { callToss, chooseInnings, decided, everyBowler, inputOf, logOf, scores, settlesAt, shortMargin, started, view } from "@/lib/match/stored";
 import { catalogue } from "@/lib/players";
-import type { BuildState, Coin, Decision, HomeState, Lineup, LossReview, Match, MatchMode, MatchSummary, PracticeTeam, Profile, Reign } from "@/lib/types";
+import type { BuildState, Coin, Decision, HomeState, Lineup, MatchReview, Match, MatchMode, MatchSummary, PracticeTeam, Profile, Reign } from "@/lib/types";
 import type { ServerBuild } from "@/server/game";
 import { GameError, type GameApi, type GameErrorCode } from "./GameApi";
 import { loadLocal, newPractice, type PracticeMatch, saveLocal, settlePractice } from "./practice";
@@ -43,7 +43,7 @@ export class LiveGameApi implements GameApi {
   private sending: Promise<unknown> = Promise.resolve();
   private queued: Promise<void> | null = null;
   /** Finished matches never change, so each is worked out once. */
-  private reviews = new Map<string, Promise<LossReview>>();
+  private reviews = new Map<string, Promise<MatchReview>>();
 
   private notify = () => this.listeners.forEach((l) => l());
 
@@ -158,18 +158,18 @@ export class LiveGameApi implements GameApi {
     return m;
   }
 
-  async getReview(id: string): Promise<LossReview> {
+  async getReview(id: string): Promise<MatchReview> {
     const hit = this.reviews.get(id);
     if (hit) return hit;
     const m = await this.getMatch(id);
-    if (m.log?.result?.winner !== "champion") throw new GameError("notFound", "There’s nothing to review in this match.");
+    if (!m.log?.result) throw new GameError("notFound", "This match isn’t over.");
     let since = Date.now();
     // Only the two teams and the scorecard are used, so any seed will do.
     const input = inputOf({
       ...m, seed: 0, teamName: "", face: "heads", call: m.toss.call, tossWinner: m.toss.winner, battingFirst: m.log.innings[0]!.batting,
       decisions: [], playedAt: m.startedAt, settledAt: null,
     });
-    const review = reviewLoss(input, m.log, async () => {
+    const review = reviewMatch(input, m.log, async () => {
       if (Date.now() - since < 12) return;
       await new Promise((r) => setTimeout(r, 0));
       since = Date.now();
