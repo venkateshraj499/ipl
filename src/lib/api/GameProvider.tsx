@@ -1,8 +1,10 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { LIVE } from "@/lib/backend";
 import type { BuildState, HomeState } from "@/lib/types";
 import type { GameApi } from "./GameApi";
+import { liveApi } from "./LiveGameApi";
 import { mockApi } from "./MockGameApi";
 
 type Load = { status: "loading" } | { status: "error" } | { status: "ready"; data: HomeState };
@@ -11,7 +13,7 @@ type Ctx = { api: GameApi; home: Load; refresh: () => void; reload: () => void }
 const GameContext = createContext<Ctx | null>(null);
 
 export function GameProvider({ children }: { children: ReactNode }) {
-  const api: GameApi = mockApi;
+  const api: GameApi = LIVE ? liveApi : mockApi;
   const [home, setHome] = useState<Load>({ status: "loading" });
 
   const load = useCallback(

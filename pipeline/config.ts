@@ -10,5 +10,8 @@ export const CONFIG = {
   phaseShrink: { bat: [4300, 2400, 470], bowl: [3400, 8500, 1500] },
   /** Same for an individual's record against a bowling type (bat) or batting hand (bowl). */
   matchupShrink: { bat: 2400, bowl: 1500 },
+  /** Ratings shrink towards average, which leaves players more alike than their careers. These powers put back the spread of real
+   *  strike rates, economy rates and wicket rates (measured on players with 150+ overs or 1,200+ balls). Dismissal rates needed none. */
+  spread: { batRun: 1.6, batWkt: 1, bowlRun: 1.8, bowlWkt: 1.3 },
   price: { min: 2, max: 18, budget: 100, promotion: 0.4 },
 };

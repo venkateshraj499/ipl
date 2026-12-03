@@ -55,7 +55,7 @@ function PreviewReady({ vs, home, opponent, xi, lineup }: Ready) {
   const [adBusy, setAdBusy] = useState(false);
   const title = vs === null;
   const me = home.viewer?.name ?? "You";
-  const theirs = useMemo(() => autoLineup(opponent.xi), [opponent.xi]);
+  const theirs = useMemo(() => opponent.lineup ?? autoLineup(opponent.xi), [opponent]);
   const names = useMemo(() => shortNames([...opponent.xi, ...xi]), [opponent.xi, xi]);
   const nameOf = new Map([...opponent.xi, ...xi].map((p) => [p.id, p.name]));
   const blocked = title && (home.viewerIsChampion || home.champion.protectedUntil !== null || home.attempts.left === 0);

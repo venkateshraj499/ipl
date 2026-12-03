@@ -4,21 +4,26 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
+import { GameError } from "@/lib/api/GameApi";
 import { useGame } from "@/lib/api/GameProvider";
+import { LIVE } from "@/lib/backend";
 
 type Props = { open: boolean; onOpenChange: (open: boolean) => void; next?: string };
+
+// Google sign-in isn't connected yet, so the live game goes straight to choosing a name.
+const FIRST = LIVE ? "name" : "choose";
 
 export function SignInSheet({ open, onOpenChange, next }: Props) {
   const { api } = useGame();
   const router = useRouter();
-  const [step, setStep] = useState<"choose" | "name">("choose");
+  const [step, setStep] = useState<"choose" | "name">(FIRST);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   function change(o: boolean) {
     if (!o) {
-      setStep("choose");
+      setStep(FIRST);
       setError(null);
     }
     onOpenChange(o);
@@ -36,8 +41,8 @@ export function SignInSheet({ open, onOpenChange, next }: Props) {
       await api.signIn(clean);
       change(false);
       if (next) router.push(next);
-    } catch {
-      setError("Sign-in didn’t go through. Try again.");
+    } catch (e) {
+      setError(e instanceof GameError ? e.message : "Sign-in didn’t go through. Try again.");
     } finally {
       setSaving(false);
     }
@@ -72,6 +77,7 @@ export function SignInSheet({ open, onOpenChange, next }: Props) {
           />
           {error && <p id="name-error" role="alert" className="text-ball-text">{error}</p>}
           <Button full type="submit" disabled={saving}>{saving ? "Saving…" : next ? "Save and build my XI" : "Save name"}</Button>
+          {LIVE && <p className="text-sm text-muted">For now your account stays in this browser. Google sign-in is coming.</p>}
         </form>
       )}
     </Sheet>

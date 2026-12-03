@@ -1,6 +1,6 @@
 import type { BuildState, Coin, Decision, HomeState, Lineup, LossReview, Match, MatchMode, PracticeTeam, Profile, Reign } from "@/lib/types";
 
-export type GameErrorCode = "signIn" | "isChampion" | "shield" | "noAttempts" | "matchOpen" | "illegalTeam" | "notFound" | "tooLate";
+export type GameErrorCode = "signIn" | "isChampion" | "shield" | "noAttempts" | "matchOpen" | "illegalTeam" | "notFound" | "tooLate" | "badRequest";
 
 /** A refusal the user can act on. Anything else is a loading failure. */
 export class GameError extends Error {

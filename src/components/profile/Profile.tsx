@@ -14,6 +14,7 @@ import { Countdown } from "@/components/ui/Timer";
 import { Toast } from "@/components/ui/Toast";
 import type { GameApi } from "@/lib/api/GameApi";
 import { useGame, useLoad } from "@/lib/api/GameProvider";
+import { LIVE } from "@/lib/backend";
 import { byMargin } from "@/lib/match/view";
 import { DECISION_TIMES, useSettings } from "@/lib/settings";
 import { play } from "@/lib/sound";
@@ -41,6 +42,7 @@ function Ready({ p, reload }: { p: ProfileData; reload: () => void }) {
   const [signIn, setSignIn] = useState(false);
   const [rename, setRename] = useState(false);
   const [how, setHow] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [toast, setToast] = useState({ open: false, message: "" });
   const [adBusy, setAdBusy] = useState(false);
   const say = (message: string) => setToast({ open: true, message });
@@ -49,6 +51,10 @@ function Ready({ p, reload }: { p: ProfileData; reload: () => void }) {
     setAdBusy(true);
     await api.claimAdAttempt().then(() => say("1 attempt added. The preview skips the ad."), () => say("That attempt couldn’t be added. Try again."));
     setAdBusy(false);
+  }
+
+  async function signOut() {
+    await api.signOut().then(() => setLeaving(false), () => say("You’re still signed in. Try again."));
   }
 
   return (
@@ -126,7 +132,7 @@ function Ready({ p, reload }: { p: ProfileData; reload: () => void }) {
           <Section id="about" title="About">
             <div className="flex flex-col items-start gap-1">
               <Button variant="quiet" onClick={() => setHow(true)}>How it works</Button>
-              {p.viewer && <Button variant="quiet" onClick={() => api.signOut()}>Sign out</Button>}
+              {p.viewer && <Button variant="quiet" onClick={() => (LIVE ? setLeaving(true) : void signOut())}>Sign out</Button>}
               <p className="pt-2 text-sm text-muted">
                 Ratings use ball-by-ball data from <a className="underline underline-offset-4" href="https://cricsheet.org">Cricsheet</a> (<a className="underline underline-offset-4" href="https://opendatacommons.org/licenses/by/1-0/">ODC-BY</a>) and player facts from <a className="underline underline-offset-4" href="https://en.wikipedia.org">Wikipedia</a>. Cricket Crown isn’t linked to the IPL, its teams or its players.
               </p>
@@ -137,6 +143,12 @@ function Ready({ p, reload }: { p: ProfileData; reload: () => void }) {
 
       <SignInSheet open={signIn} onOpenChange={setSignIn} />
       <HowSheet open={how} onOpenChange={setHow} />
+      <Sheet open={leaving} onOpenChange={setLeaving} title="Sign out for good?" description="Your account stays in this browser until Google sign-in arrives. If you sign out, you can’t get back into it.">
+        <div className="flex flex-col gap-3">
+          <Button full onClick={signOut}>Sign out</Button>
+          <Button full variant="secondary" onClick={() => setLeaving(false)}>Stay signed in</Button>
+        </div>
+      </Sheet>
       {p.viewer && <RenameSheet key={p.viewer.name} name={p.viewer.name} open={rename} onOpenChange={setRename} onDone={() => say("Name changed")} />}
       <Toast open={toast.open} onOpenChange={(open) => setToast({ ...toast, open })} message={toast.message} />
     </div>

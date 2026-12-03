@@ -3,7 +3,7 @@ import { shortNames } from "@/lib/names";
 import { OVERS, phaseOf } from "@/lib/rules/lineup";
 import type { Ball, BallEvent, Decision, DecisionPoint, InningsLog, InningsScore, Lineup, MatchLog, MatchResult, Player, Side, TeamSheet, Wicket } from "@/lib/types";
 import { describe } from "./commentary";
-import { ballRng } from "./rng";
+import { ballRng, type Seed } from "./rng";
 import { applyBowler, batPoint, BOWL_PLAN, bowlPoint, INTENT, isPoint, SET_BATTER, type Situation } from "./tactics";
 
 // Plays a whole match from a seed. The probabilities are the ones the prices were simulated with (pipeline/sim.ts).
@@ -50,7 +50,7 @@ function runTable(phase: number, m: number): number[] {
 
 type Squad = Map<string, Player>;
 type InningsInput = {
-  seed: number; index: number; batting: Side; order: string[]; overs: string[]; fielders: string[]; candidates: string[];
+  seed: Seed; index: number; batting: Side; order: string[]; overs: string[]; fielders: string[]; candidates: string[];
   maxWickets: number; target: number | null; superOver: boolean; squad: Squad; names: Map<string, string>;
   /** Which side of this innings a user is calling. The other side (or both) plays the recommended calls. */
   control: { side: "bat" | "bowl"; decisions: Map<string, Decision>; everyBowler: boolean } | null;
@@ -210,7 +210,7 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 export type Tactics = { decisions: Decision[]; everyBowler: boolean };
 /** `tactics` is set when the challenger's calls come from a user. Otherwise both sides play the recommended calls. */
-export type MatchInput = { seed: number; champion: TeamSheet; challenger: TeamSheet; battingFirst: Side; players: Player[]; tactics: Tactics | null };
+export type MatchInput = { seed: Seed; champion: TeamSheet; challenger: TeamSheet; battingFirst: Side; players: Player[]; tactics: Tactics | null };
 
 /** Plays the match, or as much of it as the decisions so far allow. The same input always gives the same match. */
 export function playMatch({ seed, champion, challenger, battingFirst, players, tactics }: MatchInput): MatchLog {

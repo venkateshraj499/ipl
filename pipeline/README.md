@@ -1,6 +1,6 @@
 # Player data
 
-`npm run data` rebuilds `src/data/catalogue.json` and `src/data/champions.json`. About three minutes; downloads are cached in `pipeline/.cache`.
+`npm run data` rebuilds everything in `src/data`: the catalogue, champion and past-champion XIs, and the numbers the match engine uses (`sim.json`). About three minutes; downloads are cached in `pipeline/.cache`. Then run `npm run db:seed` to send players and prices to the database.
 
 | Step | Does |
 |---|---|
@@ -22,4 +22,7 @@
 ## Prices
 Runs added above a replacement player in simulated innings, mapped to ₹2–18cr. All tunable numbers are in `config.ts`.
 
-`sim.ts` is a calibration tool, not the final match engine. Re-run pricing and balance when that engine exists.
+`sim.ts` sets prices. The match engine (`src/lib/match/engine.ts`) plays from the same probabilities.
+
+## Champions
+Arjun's and Meera's XIs in `7-export.ts` were found by searching with the match engine and are written in by hand. If ratings or prices change, search again: step 7 only checks they are still legal.

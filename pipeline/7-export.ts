@@ -66,6 +66,24 @@ const ids = new Set(catalogue.map((p) => p.id));
 if (ids.size !== catalogue.length) throw new Error("duplicate ids");
 for (const p of catalogue) if (!p.hand || !p.name || !(p.priceCr >= C.price.min && p.priceCr <= C.price.max)) throw new Error(`bad record ${p.name}`);
 
+writeJson(join(ROOT, "..", "src", "data", "catalogue.json"), catalogue);
+
+// What the match engine needs: the same numbers the prices were simulated with.
+const r3 = (x: number) => Math.round(x * 1000) / 1000;
+const nz = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, r3(v)]).filter(([, v]) => v !== 0));
+writeJson(join(ROOT, "..", "src", "data", "sim.json"), {
+  outcomes: raw.outcomes,
+  extras: raw.extras.perPhase,
+  byes: r3(raw.extras.byes / raw.extras.balls),
+  handType: nz(R.handType),
+  players: Object.fromEntries(pool.map((i) => {
+    const p = players.get(i)!;
+    return [i, { group: p.group, batRun: p.batRun.map(r3), batWkt: p.batWkt.map(r3), bowlRun: p.bowlRun.map(r3), bowlWkt: p.bowlWkt.map(r3), vs: nz(p.vs), to: nz(p.to) }];
+  })),
+});
+// Enough to search for new champion XIs, when the ones below are out of date.
+if (process.argv.includes("--data-only")) process.exit();
+
 // Champion XIs. Arjun's is the strongest XI found for ₹100cr, searched with the app's own match engine on 2026-12-03, and Meera's is the
 // strongest that shares no players with it. Search again if ratings or prices change. Ravi's is iconic names. Meera and Ravi beat Arjun.
 const cost = (xi: string[]) => sum(xi.map((i) => price[i]!));
@@ -122,22 +140,7 @@ console.log(`Nets XI ₹${cost(nets)}cr, bowlers ${nets.filter(canBowl).length},
 writeJson(join(ROOT, "..", "src", "data", "reigns.json"), { reigns, nets: netsTeam }, true);
 for (const [k, xi] of Object.entries(champions)) console.log(`${k} ₹${cost(xi)}cr, overseas ${xi.filter((i) => attrs[i]!.overseas).length}, beats the strongest XI ${(100 * duel(makeTeam(xi.map((i) => players.get(i)!)), T, 10000, rng(3))).toFixed(0)}%: ${xi.map((i) => attrs[i]!.name).join(", ")}`);
 
-writeJson(join(ROOT, "..", "src", "data", "catalogue.json"), catalogue);
 writeJson(join(ROOT, "..", "src", "data", "champions.json"), champions, true);
-
-// What the match engine needs: the same numbers the prices were simulated with.
-const r3 = (x: number) => Math.round(x * 1000) / 1000;
-const nz = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, r3(v)]).filter(([, v]) => v !== 0));
-writeJson(join(ROOT, "..", "src", "data", "sim.json"), {
-  outcomes: raw.outcomes,
-  extras: raw.extras.perPhase,
-  byes: r3(raw.extras.byes / raw.extras.balls),
-  handType: nz(R.handType),
-  players: Object.fromEntries(pool.map((i) => {
-    const p = players.get(i)!;
-    return [i, { group: p.group, batRun: p.batRun.map(r3), batWkt: p.batWkt.map(r3), bowlRun: p.bowlRun.map(r3), bowlWkt: p.bowlWkt.map(r3), vs: nz(p.vs), to: nz(p.to) }];
-  })),
-});
 
 const q = (x: unknown) => `"${String(x ?? "").replaceAll('"', '""')}"`;
 const head = ["Player", "Role", "Price (cr)", "Batting", "Bowling", "Country", "Overseas", "Hand", "Bowling style", "Keeper", "Spot", "Matches", "From", "To", "Runs", "Average", "Strike rate", "Wickets", "Economy", "Awards", "Simulated bat impact", "Simulated bowl impact", "Strengths", "Weaknesses", "Check"];

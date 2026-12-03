@@ -34,8 +34,8 @@ export type Player = PlayerSummary & {
   weaknesses: string[];
 };
 
-/** The team you are building against. `id` is null for the current champion, otherwise a practice opponent. */
-export type Opponent = { id: string | null; name: string; teamName: string; xi: Player[] };
+/** The team you are building against. `id` is null for the current champion, otherwise a practice opponent. Without a `lineup` they auto-arrange. */
+export type Opponent = { id: string | null; name: string; teamName: string; xi: Player[]; lineup?: Lineup };
 
 export type BuildState = {
   players: Player[];

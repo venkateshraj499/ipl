@@ -1,12 +1,12 @@
-import { playMatch, playOut, type MatchInput } from "@/lib/match/engine";
+import { playOut } from "@/lib/match/engine";
 import { reviewLoss } from "@/lib/match/review";
 import { rng } from "@/lib/match/rng";
-import { scoreText } from "@/lib/match/summary";
+import { ABANDONED, callToss, chooseInnings, decided, everyBowler, finished, inputOf, logOf, scores, settlesAt, shortMargin, started, view, type StoredMatch as Stored } from "@/lib/match/stored";
 import { catalogue, championXIs } from "@/lib/mock/catalogue";
 import { ARJUN, netsTeam, pastDates, pastReigns, playersOf, sampleMatches } from "@/lib/mock/fixtures";
 import { autoLineup, lineupIssues, reconcile } from "@/lib/rules/lineup";
 import { fillXI, teamIssues } from "@/lib/rules/team";
-import type { BuildState, Challenge, Champion, Coin, Decision, HomeState, Lineup, LossReview, Match, MatchKind, MatchLog, MatchMode, MatchOutcome, MatchSummary, Opponent, PracticeTeam, Profile, Reign, Side, TeamSheet } from "@/lib/types";
+import type { BuildState, Challenge, Champion, Coin, Decision, HomeState, Lineup, LossReview, Match, MatchMode, MatchOutcome, MatchSummary, Opponent, PracticeTeam, Profile, Reign, Side, TeamSheet } from "@/lib/types";
 import { GameError, type GameApi } from "./GameApi";
 
 export const scenarios = {
@@ -24,13 +24,7 @@ export type Scenario = keyof typeof scenarios;
 export const forced = { any: "As it comes", win: "You win", lose: "You lose", tie: "Tie, Super Over" } as const;
 export type Forced = keyof typeof forced;
 
-type StoredMatch = {
-  id: string; kind: MatchKind; mode: MatchMode; opponent: string | null; startedAt: number;
-  champion: TeamSheet; challenger: TeamSheet; teamName: string;
-  face: Coin; call: Coin | null; tossWinner: Side | null; battingFirst: Side | null;
-  seed: number; force: Forced; everyBowler: boolean; decisions: Decision[];
-  playedAt: number | null; outcome: MatchOutcome | null; settledAt: number | null; shieldUntil: number | null; defencesBefore: number;
-};
+type StoredMatch = Stored<number> & { force: Forced };
 type Title = { name: string; teamName: string; order: string[]; since: number };
 
 type Saved = {
@@ -60,10 +54,6 @@ const HOUR = 60 * MIN;
 const MAX_ATTEMPTS = 5;
 const REGEN = 15 * MIN;
 const SHIELD = 45 * MIN;
-/** A title result is confirmed this long after the first ball, however fast it was watched. */
-const MATCH_WINDOW = 2 * MIN;
-/** A match left alone this long plays itself out. */
-const ABANDONED = 15 * MIN;
 const KEEP_MATCHES = 20;
 
 function preset(scenario: Scenario, now: number): Saved {
@@ -141,24 +131,6 @@ function sheetFor(s: Saved, vs: string | null, o: Opponent): { champion: TeamShe
   return { champion: { name: o.name, ...(own ?? autoLineup(o.xi)) }, key: o.xi.map((p) => p.id).join() };
 }
 
-const playersIn = (m: StoredMatch) => playersOf([...m.champion.order, ...m.challenger.order]);
-
-function inputOf(m: StoredMatch): MatchInput {
-  return {
-    seed: m.seed, champion: m.champion, challenger: m.challenger, battingFirst: m.battingFirst!, players: playersIn(m),
-    tactics: m.mode === "tactical" ? { decisions: m.decisions, everyBowler: m.everyBowler } : null,
-  };
-}
-const logOf = (m: StoredMatch): MatchLog | null => (m.battingFirst ? playMatch(inputOf(m)) : null);
-const settlesAt = (m: StoredMatch) => (m.playedAt === null ? null : m.kind === "title" ? m.playedAt + MATCH_WINDOW : m.playedAt);
-
-function scores(log: MatchLog) {
-  const total = (side: Side) => scoreText(log.innings.find((i) => i.batting === side)!.score);
-  return { mine: total("challenger"), theirs: total("champion") };
-}
-
-const shortMargin = (m: string) => m.replace(/ (with|off) .*$/, "");
-
 /** Records a finished match's result. Returns the state unchanged if it isn't finished. */
 function settleMatch(s: Saved, m: StoredMatch, now: number): Saved {
   const log = logOf(m);
@@ -193,8 +165,7 @@ function settleDue(s: Saved, now: number): Saved {
     if (m.outcome) continue;
     let due = m;
     if (now - m.startedAt > ABANDONED) {
-      const ready = m.battingFirst ? m : { ...m, call: m.call ?? m.face, tossWinner: m.tossWinner ?? "challenger", battingFirst: "challenger" as const, playedAt: m.startedAt };
-      due = { ...ready, decisions: playOut(inputOf(ready)).tactics?.decisions ?? [] };
+      due = finished(m);
       next = { ...next, matches: next.matches!.map((x) => (x.id === m.id ? due : x)) };
     }
     const at = settlesAt(due);
@@ -208,18 +179,6 @@ function settleDue(s: Saved, now: number): Saved {
     }
   }
   return next;
-}
-
-function view(m: StoredMatch): Match {
-  return {
-    id: m.id, kind: m.kind, mode: m.mode, champion: m.champion, challenger: m.challenger, players: playersIn(m), startedAt: m.startedAt, opponent: m.opponent,
-    stage: m.call === null ? "call" : m.battingFirst === null ? "choose" : "play",
-    toss: {
-      call: m.call, face: m.call === null ? null : m.face, winner: m.tossWinner,
-      choice: m.battingFirst === null ? null : m.battingFirst === m.tossWinner ? "bat" : "bowl",
-    },
-    everyBowler: m.everyBowler, log: logOf(m), settlesAt: settlesAt(m), outcome: m.outcome, shieldUntil: m.shieldUntil, defencesBefore: m.defencesBefore,
-  };
 }
 
 const sampleCache = new Map<string, StoredMatch>();
@@ -384,7 +343,7 @@ export class MockGameApi implements GameApi {
   }
 
   private begin(m: StoredMatch, battingFirst: Side): StoredMatch {
-    const ready = { ...m, battingFirst, playedAt: Date.now() };
+    const ready = started(m, battingFirst, Date.now());
     if (m.force === "any") return ready;
     // Preview only: find a seed that gives the result asked for.
     for (let k = 0; k < 20_000; k++) {
@@ -417,43 +376,20 @@ export class MockGameApi implements GameApi {
 
   async callToss(id: string, call: Coin) {
     await this.wait(150);
-    return this.update(id, (m) => {
-      if (m.call) return m;
-      const tossWinner: Side = call === m.face ? "challenger" : "champion";
-      const called = { ...m, call, tossWinner };
-      // Chasing is slightly the more common choice in T20.
-      return tossWinner === "champion" ? this.begin(called, rng(m.seed)() < 0.4 ? "champion" : "challenger") : called;
-    });
+    return this.update(id, (m) => callToss(m, call, (x, first) => this.begin(x, first)));
   }
 
   async chooseInnings(id: string, choice: "bat" | "bowl") {
     await this.wait(150);
-    return this.update(id, (m) => (m.tossWinner !== "challenger" || m.battingFirst ? m : this.begin(m, choice === "bat" ? "challenger" : "champion")));
+    return this.update(id, (m) => chooseInnings(m, choice, (x, first) => this.begin(x, first)));
   }
 
   async decide(id: string, decision: Decision) {
-    return this.update(id, (m) => (m.decisions.some((d) => d.key === decision.key) ? m : { ...m, decisions: [...m.decisions, decision] }));
+    return this.update(id, (m) => decided(m, decision));
   }
 
   async setEveryBowler(id: string, on: boolean) {
-    return this.update(id, (m) => {
-      if (m.everyBowler === on) return m;
-      if (on) return this.backfill({ ...m, everyBowler: true });
-      return { ...m, everyBowler: false };
-    });
-  }
-  /** Overs already bowled keep their bowler when the user starts picking every one. */
-  private backfill(m: StoredMatch): StoredMatch {
-    const before = playMatch(inputOf({ ...m, everyBowler: false }));
-    let decisions = m.decisions;
-    for (let guard = 0; guard < 60; guard++) {
-      const { pending } = playMatch(inputOf({ ...m, decisions }));
-      if (!pending) break;
-      const reached = before.innings[pending.innings]?.balls.some((b) => b.over >= pending.over);
-      if (!reached) break;
-      decisions = [...decisions, pending.recommended];
-    }
-    return { ...m, decisions };
+    return this.update(id, (m) => everyBowler(m, on));
   }
 
   async settle(id: string) {

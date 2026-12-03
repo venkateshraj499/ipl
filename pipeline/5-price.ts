@@ -22,7 +22,9 @@ export const canBowl = (i: string) => (R.bowl[i]?.n ?? 0) >= C.eligibility.canBo
 
 export function simPlayer(i: string): SimPlayer {
   const b = R.bat[i]!, w = R.bowl[i]!, a = attrs[i]!;
-  return { id: i, pos: position(i), hand: a.hand ?? "R", group: groupOf(a), canBowl: canBowl(i), batRun: b.run, batWkt: b.wkt, bowlRun: w.run, bowlWkt: w.wkt, bowlPhase: w.phase, vs: vals(R.matchups[i]!.bat), to: vals(R.matchups[i]!.bowl) };
+  const wider = (xs: number[], power: number) => xs.map((x) => x ** power);
+  const S = C.spread;
+  return { id: i, pos: position(i), hand: a.hand ?? "R", group: groupOf(a), canBowl: canBowl(i), batRun: wider(b.run, S.batRun), batWkt: wider(b.wkt, S.batWkt), bowlRun: wider(w.run, S.bowlRun), bowlWkt: wider(w.wkt, S.bowlWkt), bowlPhase: w.phase, vs: vals(R.matchups[i]!.bat), to: vals(R.matchups[i]!.bowl) };
 }
 export const players = new Map(pool.map((i) => [i, simPlayer(i)]));
 
