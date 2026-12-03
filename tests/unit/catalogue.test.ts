@@ -37,6 +37,19 @@ describe("catalogue", () => {
     expect(get(name).career.wickets).toBe(wickets);
   });
 
+  test("price follows the overall rating: same rating, same price, and 90 and up is the cap", () => {
+    for (const p of catalogue) {
+      for (const q of catalogue) if (p.rating > q.rating) expect(p.priceCr, `${p.name} ${q.name}`).toBeGreaterThanOrEqual(q.priceCr);
+      expect(p.priceCr === 18, p.name).toBe(p.rating >= 90);
+      expect(p.rating, p.name).toBe(p.role === "BOWL" ? p.bowl : p.role === "AR" ? p.rating : p.bat);
+      if (p.role === "AR") expect(p.rating, p.name).toBeGreaterThanOrEqual(Math.max(p.bat, p.bowl!));
+    }
+  });
+
+  test("the names every fan knows are at the top", () => {
+    for (const n of ["Virat Kohli", "MS Dhoni", "Rohit Sharma", "AB de Villiers", "Chris Gayle", "David Warner", "Suresh Raina", "Jasprit Bumrah", "Lasith Malinga", "Sunil Narine", "Rashid Khan", "Andre Russell", "Dwayne Bravo", "Kieron Pollard", "Ravindra Jadeja"]) expect(get(n).priceCr, n).toBe(18);
+  });
+
   test("longevity counts", () => {
     expect(get("Virat Kohli").priceCr).toBeGreaterThan(get("Vaibhav Sooryavanshi").priceCr);
     expect(get("Rohit Sharma").priceCr).toBeGreaterThan(get("Vaibhav Sooryavanshi").priceCr);

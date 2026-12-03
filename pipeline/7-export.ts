@@ -12,7 +12,7 @@ import { duel, makeTeam } from "./sim.ts";
 const raw = readJson<Raw>(at("raw.json"));
 const attrs = readJson<Record<string, Attr>>(at("attributes.json"));
 const R = readJson<Ratings & { handType: Record<string, number> }>(at("ratings.json"));
-const { impact, price, role } = readJson<{ impact: Record<string, { bat: number; bowl: number; total: number }>; price: Record<string, number>; role: Record<string, Role> }>(at("prices.json"));
+const { impact, price, rating, role } = readJson<{ rating: Record<string, number>; impact: Record<string, { bat: number; bowl: number; total: number }>; price: Record<string, number>; role: Record<string, Role> }>(at("prices.json"));
 
 const tot = (l: Innings[] | undefined) => (l ?? []).reduce((a, i) => { for (const p of i.ph) { a[0] += p[0]; a[1] += p[1]; a[2] += p[2]; } return a; }, [0, 0, 0] as [number, number, number]);
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -24,7 +24,7 @@ function traits(i: string) {
   const b = R.bat[i]!, w = R.bowl[i]!, a = attrs[i]!;
   const bats = role[i] !== "BOWL";
   if (bats) {
-    b.phaseRating.forEach((x, k) => { if (x - b.rating >= 4 && x >= 62) good.push(`Scores better in the ${PHASE[k]}`); if (b.rating - x >= 4 && x < 68) weak.push(`Less effective batting in the ${PHASE[k]}`); });
+    b.phaseRating.forEach((x, k) => { if (x - b.rating >= 3 && x >= 72) good.push(`Scores better in the ${PHASE[k]}`); if (b.rating - x >= 3 && x < 80) weak.push(`Less effective batting in the ${PHASE[k]}`); });
     for (const [g, name] of Object.entries(TYPE)) {
       const edge = (R.handType[`${a.hand}|${g}`] ?? 0) + (R.matchups[i]!.bat[g]?.v ?? 0);
       const n = R.matchups[i]!.bat[g]?.n ?? 0;
@@ -34,7 +34,7 @@ function traits(i: string) {
     }
   }
   if (canBowl(i)) {
-    w.phaseRating.forEach((x, k) => { if (x - w.rating >= 3 && x >= 62) good.push(`Bowls best in the ${PHASE[k]}`); if (w.rating - x >= 3 && x < 68) weak.push(`Less effective bowling in the ${PHASE[k]}`); });
+    w.phaseRating.forEach((x, k) => { if (x - w.rating >= 3 && x >= 72) good.push(`Bowls best in the ${PHASE[k]}`); if (w.rating - x >= 3 && x < 80) weak.push(`Less effective bowling in the ${PHASE[k]}`); });
     const g = groupOf(a);
     for (const [h, name] of [["R", "right-handers"], ["L", "left-handers"]] as const) {
       const edge = -(g ? (R.handType[`${h}|${g}`] ?? 0) : 0) + (R.matchups[i]!.bowl[h]?.v ?? 0);
@@ -43,24 +43,6 @@ function traits(i: string) {
     }
   }
   return { good, weak };
-}
-
-// The batting and bowling scales each have the same middle, but the best bowlers stand further from theirs than the best batters do, so equal ranks
-// had unequal numbers: the fifth-best bowler showed above the best batter. Shown batting ratings are stretched at the top so the same place among
-// batters and among bowlers gets about the same number. Only what's shown changes. Prices and matches don't use it.
-const shown = (z: number) => 62 + 10.5 * z;
-const best = (d: "bat" | "bowl") => pool.filter((i) => R[d][i]!.n >= (d === "bat" ? C.eligibility.minBallsFaced : C.eligibility.minBallsBowled)).map((i) => shown(R[d][i]!.z)).sort((x, y) => y - x);
-const bats = best("bat"), bowlsBest = best("bowl");
-const knots = [20, 14, 10, 7, 5, 4, 3, 2, 1].map((rank) => [bats[rank - 1]!, Math.min(99, bowlsBest[rank - 1]!)] as const);
-const base = knots[0]![0];
-function batShown(x: number): number {
-  if (x <= base) return Math.round(Math.max(20, x));
-  const line: (readonly [number, number])[] = [[base, base], ...knots.slice(1)];
-  for (let k = 1; k < line.length; k++) {
-    const [x0, y0] = line[k - 1]!, [x1, y1] = line[k]!;
-    if (x <= x1) return Math.round(y0 + ((y1 - y0) * (x - x0)) / (x1 - x0));
-  }
-  return 99;
 }
 
 const catalogue = pool.map((i) => {
@@ -73,12 +55,12 @@ const catalogue = pool.map((i) => {
   return {
     id: i, name: a.name, role: role[i]!, country: a.country, overseas: a.overseas, hand: a.hand, keeper: a.keeper,
     bowling: bowls ? a.style!.label : null, partTime, priceCr: price[i]!,
-    bat: batShown(shown(b.z)), bowl: bowls ? w.rating : null, batPhase: b.phaseRating.map(batShown), bowlPhase: bowls ? w.phaseRating : null,
+    rating: rating[i]!, bat: b.rating, bowl: bowls ? w.rating : null, batPhase: b.phaseRating, bowlPhase: bowls ? w.phaseRating : null,
     position: r1(pos), spot: pos <= 2.6 ? "Opener" : pos <= 4.4 ? "Top order" : pos <= 6 ? "Middle order" : pos <= 7.6 ? "Finisher" : "Lower order",
     career: { matches: p.matches, from: Math.min(...p.seasons), to: Math.max(...p.seasons), seasons: p.seasons.length, runs: br, balls: bf, average: bo ? r1(br / bo) : null, strikeRate: bf ? r1((100 * br) / bf) : null, wickets: ww, overs: r1(wb / 6), economy: wb >= 60 ? r1((6 * wr) / wb) : null, bowlingAverage: ww >= 5 ? r1(wr / ww) : null, awards: p.potm },
     strengths: t.good, weaknesses: t.weak,
   };
-}).sort((x, y) => y.priceCr - x.priceCr || x.name.localeCompare(y.name));
+}).sort((x, y) => y.priceCr - x.priceCr || y.rating - x.rating || x.name.localeCompare(y.name));
 
 const ids = new Set(catalogue.map((p) => p.id));
 if (ids.size !== catalogue.length) throw new Error("duplicate ids");
@@ -103,43 +85,46 @@ writeJson(join(ROOT, "..", "src", "data", "sim.json"), {
 if (process.argv.includes("--data-only")) process.exit();
 
 // Champion XIs. Arjun's is the strongest XI found for ₹100cr, searched with the app's own match engine on 2026-12-03. Meera's is the one found that
-// beats it most often, without sharing a player. Search again if ratings or prices change. Ravi's is iconic names. Meera and Ravi beat Arjun.
+// beats it most often, without sharing a player. Search again if ratings or prices change. Ravi's is iconic names. 
 const cost = (xi: string[]) => sum(xi.map((i) => price[i]!));
 const idOf = (n: string) => { const p = catalogue.find((x) => x.name === n); if (!p) throw new Error(`no player ${n}`); return p.id; };
+const usedToFill = new Set<string>();
+/** Adds well-known players at about the average price left, a spinner first, with nobody new in two teams. */
 function fill(names: string[], avoid: string[]) {
   const xi = names.map(idOf);
   while (xi.length < 11) {
-    const left = 11 - xi.length, spare = C.price.budget - cost(xi) - (left - 1) * 4;
-    const os = xi.filter((i) => attrs[i]!.overseas).length;
-    const c = pool.filter((i) => !xi.includes(i) && !avoid.includes(i) && price[i]! <= spare && raw.players[i]!.matches >= 45 && !(attrs[i]!.overseas && os >= 4) && role[i] !== "WK")
+    const each = (C.price.budget - cost(xi)) / (11 - xi.length);
+    const os = xi.filter((i) => attrs[i]!.overseas).length, bowlers = xi.filter(canBowl).length;
+    const c = pool.filter((i) => !xi.includes(i) && !avoid.includes(i) && !usedToFill.has(i) && price[i]! <= each && raw.players[i]!.matches >= 25 && !(attrs[i]!.overseas && os >= 4) && role[i] !== "WK" && (bowlers < 5 || position(i) <= 7))
       .sort((x, y) => price[y]! - price[x]! || raw.players[y]!.matches - raw.players[x]!.matches);
     const spinner = xi.some((i) => canBowl(i) && bowlUse(i) > 0.6 && attrs[i]!.style!.kind === "spin");
-    const next = (spinner ? c : c.filter((i) => role[i] === "BOWL" && attrs[i]!.style?.kind === "spin"))[0];
+    const next = (bowlers < 5 ? c.filter((i) => role[i] === "BOWL" && (spinner || attrs[i]!.style?.kind === "spin")) : c)[0];
     if (!next) throw new Error("cannot fill");
     xi.push(next);
+    usedToFill.add(next);
   }
   return xi.sort((x, y) => position(x) - position(y));
 }
-const arjun = fill(["Robin Uthappa", "Sunil Narine", "Manish Pandey", "Mahela Jayawardene", "Subramaniam Badrinath", "David Miller", "Washington Sundar", "Rinku Singh", "Jofra Archer", "Bhuvneshwar Kumar", "Jasprit Bumrah"], []);
+const arjun = fill(["Virat Kohli", "AB de Villiers", "Sunil Narine", "Wriddhiman Saha", "Angkrish Raghuvanshi", "Kedar Jadhav", "Albie Morkel", "Chris Woakes", "Shardul Thakur", "Shreyas Gopal", "Pankaj Singh"], []);
 const champions: Record<string, string[]> = {
   arjun,
-  meera: fill(["Ruturaj Gaikwad", "Shubman Gill", "AB de Villiers", "Moeen Ali", "Naman Ojha", "Brad Hodge", "Kedar Jadhav", "Axar Patel", "Lasith Malinga", "Sandeep Sharma", "Yuzvendra Chahal"], arjun),
-  ravi: fill(["Virender Sehwag", "Gautam Gambhir", "Faf du Plessis", "Rishabh Pant", "Andre Russell", "Lasith Malinga", "Irfan Pathan", "Ishant Sharma"], arjun),
+  meera: fill(["David Warner", "KL Rahul", "Shane Watson", "Jacques Kallis", "Sourav Ganguly", "Aiden Markram", "Manan Vohra", "Ashok Menaria", "Manpreet Gony", "Kartik Tyagi", "Yash Dayal"], arjun),
+  ravi: fill(["Virender Sehwag", "Gautam Gambhir", "Faf du Plessis", "Jitesh Sharma", "Lasith Malinga", "Ishant Sharma"], arjun),
 };
 for (const [k, xi] of Object.entries(champions)) {
   if (cost(xi) > C.price.budget || xi.filter((i) => attrs[i]!.overseas).length > 4 || !xi.some((i) => attrs[i]!.keeper) || xi.filter(canBowl).length < 5) throw new Error(`${k}'s XI is not legal`);
   if (k !== "arjun" && xi.some((i) => arjun.includes(i))) throw new Error(`${k} shares a player with arjun`);
 }
-const strong = readJson<{ champ: string[] }>(at("balance.json")).champ;
-const T = makeTeam(strong.map((i) => players.get(i)!));
+// Strength is how often a team beats Arjun's, so Arjun's own is 50.
+const T = makeTeam(arjun.map((i) => players.get(i)!));
 
 // Sample past reigns, oldest first. Each champion shares no player with the one they beat.
 const REIGNS: [string, string, string[]][] = [
-  ["house", "Best IPL XI", ["Chris Gayle", "Virat Kohli", "AB de Villiers", "MS Dhoni", "Jasprit Bumrah"]],
-  ["priya", "Priya’s Powerplay", ["David Warner", "Rohit Sharma", "Suresh Raina", "Dinesh Karthik", "Rashid Khan", "Bhuvneshwar Kumar"]],
-  ["dev", "Dev’s Spin Web", ["Sunil Narine", "KL Rahul", "Shikhar Dhawan", "Kieron Pollard", "Yuzvendra Chahal"]],
-  ["kabir", "Kabir’s Finishers", ["Jos Buttler", "Shane Watson", "Andre Russell", "Ravichandran Ashwin", "Trent Boult"]],
-  ["sana", "Sana’s Strikers", ["Yashasvi Jaiswal", "Gautam Gambhir", "Rishabh Pant", "Ravindra Jadeja", "Kuldeep Yadav", "Zaheer Khan"]],
+  ["house", "Best IPL XI", ["Chris Gayle", "Virat Kohli", "MS Dhoni"]],
+  ["priya", "Priya’s Powerplay", ["David Warner", "Rohit Sharma", "Dinesh Karthik", "Rashid Khan"]],
+  ["dev", "Dev’s Spin Web", ["Sunil Narine", "KL Rahul", "Yuzvendra Chahal", "Piyush Chawla"]],
+  ["kabir", "Kabir’s Finishers", ["Jos Buttler", "Andre Russell", "Kieron Pollard"]],
+  ["sana", "Sana’s Strikers", ["Yashasvi Jaiswal", "Rishabh Pant", "Ravindra Jadeja", "Zaheer Khan"]],
 ];
 let previous: string[] = [];
 const reigns = REIGNS.map(([id, teamName, names]) => {
@@ -150,19 +135,19 @@ const reigns = REIGNS.map(([id, teamName, names]) => {
   return { id, teamName, xi, strength: Math.round(100 * duel(makeTeam(xi.map((i) => players.get(i)!)), T, 10000, rng(3))) };
 });
 for (const i of arjun) if (previous.includes(i)) throw new Error("arjun shares a player with sana");
-for (const r of reigns) console.log(`${r.teamName} ₹${cost(r.xi)}cr, overseas ${r.xi.filter((i) => attrs[i]!.overseas).length}, bowlers ${r.xi.filter(canBowl).length}, keepers ${r.xi.filter((i) => attrs[i]!.keeper).length}, beats the strongest XI ${r.strength}%: ${r.xi.map((i) => attrs[i]!.name).join(", ")}`);
+for (const r of reigns) console.log(`${r.teamName} ₹${cost(r.xi)}cr, overseas ${r.xi.filter((i) => attrs[i]!.overseas).length}, bowlers ${r.xi.filter(canBowl).length}, keepers ${r.xi.filter((i) => attrs[i]!.keeper).length}, beats Arjun ${r.strength}%: ${r.xi.map((i) => attrs[i]!.name).join(", ")}`);
 // A deliberately modest side for a first practice match.
 const nets = ["Naman Ojha", "Mandeep Singh", "Manoj Tiwary", "Manish Pandey", "Vijay Shankar", "Deepak Hooda", "Stuart Binny", "Rahul Tewatia", "Shadab Jakati", "Shahbaz Nadeem", "Tushar Deshpande"].map(idOf).sort((x, y) => position(x) - position(y));
 const netsTeam = { id: "nets", teamName: "Nets XI", xi: nets, strength: Math.round(100 * duel(makeTeam(nets.map((i) => players.get(i)!)), T, 10000, rng(3))) };
 console.log(`Nets XI ₹${cost(nets)}cr, bowlers ${nets.filter(canBowl).length}, strength ${netsTeam.strength}%`);
 writeJson(join(ROOT, "..", "src", "data", "reigns.json"), { reigns, nets: netsTeam }, true);
-for (const [k, xi] of Object.entries(champions)) console.log(`${k} ₹${cost(xi)}cr, overseas ${xi.filter((i) => attrs[i]!.overseas).length}, beats the strongest XI ${(100 * duel(makeTeam(xi.map((i) => players.get(i)!)), T, 10000, rng(3))).toFixed(0)}%: ${xi.map((i) => attrs[i]!.name).join(", ")}`);
+for (const [k, xi] of Object.entries(champions)) console.log(`${k} ₹${cost(xi)}cr, overseas ${xi.filter((i) => attrs[i]!.overseas).length}, beats Arjun ${(100 * duel(makeTeam(xi.map((i) => players.get(i)!)), T, 10000, rng(3))).toFixed(0)}%: ${xi.map((i) => attrs[i]!.name).join(", ")}`);
 
 writeJson(join(ROOT, "..", "src", "data", "champions.json"), champions, true);
 
 const q = (x: unknown) => `"${String(x ?? "").replaceAll('"', '""')}"`;
-const head = ["Player", "Role", "Price (cr)", "Batting", "Bowling", "Country", "Overseas", "Hand", "Bowling style", "Keeper", "Spot", "Matches", "From", "To", "Runs", "Average", "Strike rate", "Wickets", "Economy", "Awards", "Simulated bat impact", "Simulated bowl impact", "Strengths", "Weaknesses", "Check"];
-const rows = catalogue.map((p) => [p.name, p.role, p.priceCr, p.bat, p.bowl, p.country, p.overseas ? "Yes" : "No", p.hand, p.bowling, p.keeper ? "Yes" : "No", p.spot, p.career.matches, p.career.from, p.career.to, p.career.runs, p.career.average, p.career.strikeRate, p.career.wickets, p.career.economy, p.career.awards, r1(impact[p.id]!.bat), r1(impact[p.id]!.bowl), p.strengths.join("; "), p.weaknesses.join("; "), [...attrs[p.id]!.flags, attrs[p.id]!.countrySource === "article" || attrs[p.id]!.countrySource === "assumed" ? `country from ${attrs[p.id]!.countrySource}` : ""].filter(Boolean).join("; ")]);
+const head = ["Player", "Role", "Price (cr)", "Overall", "Batting", "Bowling", "Country", "Overseas", "Hand", "Bowling style", "Keeper", "Spot", "Matches", "From", "To", "Runs", "Average", "Strike rate", "Wickets", "Economy", "Awards", "Simulated bat impact", "Simulated bowl impact", "Strengths", "Weaknesses", "Check"];
+const rows = catalogue.map((p) => [p.name, p.role, p.priceCr, p.rating, p.bat, p.bowl, p.country, p.overseas ? "Yes" : "No", p.hand, p.bowling, p.keeper ? "Yes" : "No", p.spot, p.career.matches, p.career.from, p.career.to, p.career.runs, p.career.average, p.career.strikeRate, p.career.wickets, p.career.economy, p.career.awards, r1(impact[p.id]!.bat), r1(impact[p.id]!.bowl), p.strengths.join("; "), p.weaknesses.join("; "), [...attrs[p.id]!.flags, attrs[p.id]!.countrySource === "article" || attrs[p.id]!.countrySource === "assumed" ? `country from ${attrs[p.id]!.countrySource}` : ""].filter(Boolean).join("; ")]);
 writeFileSync(join(ROOT, "player-review.csv"), "\uFEFF" + [head, ...rows].map((r) => r.map(q).join(",")).join("\n"));
 console.log(`${catalogue.length} players; overseas ${catalogue.filter((p) => p.overseas).length}; keepers ${catalogue.filter((p) => p.keeper).length}; bowlers ${catalogue.filter((p) => p.bowl).length}; mean price ${mean(catalogue.map((p) => p.priceCr)).toFixed(2)}`);
 console.log("no traits:", catalogue.filter((p) => !p.strengths.length && !p.weaknesses.length).length);

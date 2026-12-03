@@ -3,7 +3,7 @@ import { CONFIG as C } from "./config.ts";
 import { at, clamp, mean, pearson, quantile, readJson, rng, sd, sum, writeJson } from "./lib.ts";
 import type { Raw } from "./2-aggregate.ts";
 import type { Attr } from "./3-attributes.ts";
-import { pool, type Rated } from "./4-rate.ts";
+import { pool, reviews, type Rated } from "./4-rate.ts";
 import { innings, plan, type SimPlayer } from "./sim.ts";
 
 const raw = readJson<Raw>(at("raw.json"));
@@ -32,13 +32,23 @@ export const players = new Map(pool.map((i) => [i, simPlayer(i)]));
 
 export type Role = "BAT" | "WK" | "AR" | "BOWL";
 const batters = pool.filter((i) => R.bat[i]!.n >= C.eligibility.minBallsFaced && position(i) <= 7);
-const medianBat = quantile(batters.map((i) => R.bat[i]!.ability), 0.35);
-export function roleOf(i: string): Role {
-  if (attrs[i]!.keeper) return "WK";
-  const m = raw.players[i]!.matches, overs = canBowl(i) ? R.bowl[i]!.n / m : 0, faced = R.bat[i]!.n;
-  const bats = faced / m >= 6.5 && position(i) <= 7.6 || (faced >= 800 && R.bat[i]!.ability >= medianBat);
-  if (overs >= 8 && bats) return "AR";
-  return overs >= 8 || (overs > 0 && !bats && position(i) > 7) ? "BOWL" : "BAT";
+const list = reviews();
+export const roleOf = (i: string): Role => list.get(i)!.role;
+
+/** One rating for the whole player. An all-rounder's two skills are joined above 50, so the second one lifts the first without just being added on. */
+export function overall(i: string): number {
+  const bat = R.bat[i]!.rating, bowl = R.bowl[i]!.rating, role = roleOf(i);
+  if (role !== "AR") return role === "BOWL" ? bowl : bat;
+  const up = (x: number) => Math.max(0, x - 50) ** C.allRound;
+  return Math.min(99, Math.round(50 + (up(bat) + up(bowl)) ** (1 / C.allRound)));
+}
+export function priceOf(rating: number): number {
+  const t = C.price.table;
+  const k = t.findIndex(([r]) => rating <= r);
+  if (k === 0) return t[0]![1];
+  if (k < 0) return t.at(-1)![1];
+  const [r0, p0] = t[k - 1]!, [r1, p1] = t[k]!;
+  return Math.round((p0 + ((p1 - p0) * (rating - r0)) / (r1 - r0)) * 2) / 2;
 }
 
 const avg = (ids: string[], f: (p: SimPlayer) => number[]) => [0, 1, 2].map((k) => mean(ids.map((i) => f(players.get(i)!)[k]!)));
@@ -96,16 +106,16 @@ function main() {
   const line = (ids: string[], d: "bat" | "bowl") => { const x = ids.map((i) => R[d][i]!.ability), y = ids.map((i) => impact[i]![d]); console.log(`${d}: impact v ability correlation ${pearson(x, y).toFixed(3)}, spread ${sd(y).toFixed(2)} runs`); };
   line(batters, "bat"); line(bowlers.filter((i) => bowlUse(i) > 0.8), "bowl");
 
-  const totals = pool.map((i) => impact[i]!.total).sort((a, b) => b - a);
-  const top = mean(totals.slice(0, 3));
-  const { min, max } = C.price;
-  const price = Object.fromEntries(pool.map((i) => [i, Math.round(clamp(min + ((max - min) * impact[i]!.total) / top, min, max) * 2) / 2]));
-  writeJson(at("prices.json"), { impact, top, price, role: Object.fromEntries(pool.map((i) => [i, roleOf(i)])) });
+  const price = Object.fromEntries(pool.map((i) => [i, priceOf(overall(i))]));
+  const rating = Object.fromEntries(pool.map((i) => [i, overall(i)]));
+  writeJson(at("prices.json"), { impact, price, rating, role: Object.fromEntries(pool.map((i) => [i, roleOf(i)])) });
 
   for (const r of ["BAT", "WK", "AR", "BOWL"] as const) {
-    const ids = pool.filter((i) => roleOf(i) === r).sort((a, b) => impact[b]!.total - impact[a]!.total);
-    console.log(`\n${r} (${ids.length}) mean ${mean(ids.map((i) => price[i]!)).toFixed(1)}: ${ids.slice(0, 22).map((i) => `${attrs[i]!.name} ${price[i]} (${impact[i]!.bat.toFixed(1)}/${impact[i]!.bowl.toFixed(1)})`).join(", ")}`);
+    const ids = pool.filter((i) => roleOf(i) === r).sort((a, b) => rating[b]! - rating[a]! || impact[b]!.total - impact[a]!.total);
+    console.log(`\n${r} (${ids.length}) mean ₹${mean(ids.map((i) => price[i]!)).toFixed(1)}: ${ids.slice(0, 22).map((i) => `${attrs[i]!.name} ${rating[i]} ₹${price[i]} (${impact[i]!.bat.toFixed(1)}/${impact[i]!.bowl.toFixed(1)})`).join(", ")}`);
+    // What a rating is worth in runs, by role. These should be close, or one role is a bargain.
+    console.log([90, 80, 70, 60].map((k) => { const x = ids.filter((i) => rating[i]! >= k && rating[i]! < k + 10); return `${k}s: ${x.length} players, ${mean(x.map((i) => impact[i]!.total)).toFixed(1)} runs`; }).join("; "));
   }
-  console.log("\nat floor", pool.filter((i) => price[i] === min).length, "mean", mean(Object.values(price)).toFixed(2), "sum top 11", sum(Object.values(price).sort((a, b) => b - a).slice(0, 11)));
+  console.log("\nat floor", pool.filter((i) => price[i] === C.price.min).length, "mean", mean(Object.values(price)).toFixed(2), "sum top 11", sum(Object.values(price).sort((a, b) => b - a).slice(0, 11)));
 }
 if (import.meta.main) main();

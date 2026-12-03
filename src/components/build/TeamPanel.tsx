@@ -3,7 +3,7 @@
 import { Tabs } from "radix-ui";
 import { ratingColour } from "@/components/game/Rating";
 import { RULES, tally } from "@/lib/rules/team";
-import { ratingsOf } from "@/lib/tiers";
+import { overallOf } from "@/lib/tiers";
 import { formatPrice, type Opponent, type Player, type Role } from "@/lib/types";
 
 type Props = { xi: Player[]; opponent: Opponent; onRemove: (p: Player) => void; onOpen: (p: Player) => void; onNeed: (role: Role) => void };
@@ -12,7 +12,7 @@ const tab = "min-h-11 flex-1 border-b-2 border-paper-rule font-semibold text-ink
 const line = "flex items-center gap-2 border-b border-paper-rule pl-3 last:border-b-0";
 
 function Row({ n, player: p, onOpen, children }: { n: number; player: Player; onOpen: (p: Player) => void; children?: React.ReactNode }) {
-  const [main] = ratingsOf(p);
+  const main = overallOf(p);
   return (
     <li className={line}>
       <span aria-hidden className="w-5 shrink-0 font-display text-lg text-ink-muted">{n}</span>
@@ -21,8 +21,8 @@ function Row({ n, player: p, onOpen, children }: { n: number; player: Player; on
       </button>
       {p.overseas && <span className="text-xs text-ink-muted"><span aria-hidden>OS</span><span className="sr-only">overseas</span></span>}
       <span className="w-9 text-right text-xs text-ink-muted">{p.role}</span>
-      <span className={`w-6 text-right font-display text-lg font-semibold ${ratingColour(main!.value, true)}`}><span className="sr-only">{main!.label} rating </span>{main!.value}</span>
-      <span className={`w-12 text-right font-display text-lg font-semibold ${ratingColour(main!.value, true)}`}>₹{p.priceCr.toFixed(1)}</span>
+      <span className={`w-6 text-right font-display text-lg font-semibold ${ratingColour(main.value, true)}`}><span className="sr-only">{main.label} rating </span>{main.value}</span>
+      <span className={`w-12 text-right font-display text-lg font-semibold ${ratingColour(main.value, true)}`}>₹{p.priceCr.toFixed(1)}</span>
       {children}
     </li>
   );

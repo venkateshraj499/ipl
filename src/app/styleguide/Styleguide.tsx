@@ -126,7 +126,7 @@ export function Styleguide() {
       <Section title="Team building">
         <div className="flex flex-col gap-4">
           <div className="paper max-w-md rounded-md"><TeamStatus xi={[kohli, abd, bumrah, narine]} /></div>
-          <div className="flex gap-4">{[96, 87, 77, 64, 48].map((v) => <Rating key={v} label="Bat" value={v} />)}</div>
+          <div className="flex flex-wrap gap-4">{[96, 87, 77, 64, 48].map((v) => <Rating key={v} label="Bat" value={v} />)}</div>
           <div className="flex gap-2 overflow-x-auto p-1">
             {["All", "Batters", "Keepers", "All-rounders", "Bowlers"].map((r) => <Chip key={r} label={r} selected={role === r} onClick={() => setRole(r)} />)}
           </div>

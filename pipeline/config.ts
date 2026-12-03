@@ -14,5 +14,8 @@ export const CONFIG = {
    *  scoring rates are about 1.2 times as spread as the ratings; this makes them about 1.4, on purpose, so that a better team wins more often. Higher
    *  values make scores unrealistic: at twice these, challengers averaged 133 against the best bowling. */
   spread: { batRun: 0.45, bowlRun: 0.5, bowlWkt: 0.1 },
-  price: { min: 2, max: 18, budget: 100, promotion: 0.4 },
+  /** Price comes from the overall rating alone: [rating, ₹cr], straight lines between. 90 and up is the cap. */
+  price: { min: 2, max: 18, budget: 100, promotion: 0.4, table: [[60, 2], [65, 3], [70, 4.5], [75, 6.5], [80, 10], [85, 13.5], [90, 18]] as [number, number][] },
+  /** How an all-rounder's two ratings make one. 1 would add them up, higher counts the weaker one less. */
+  allRound: 3,
 };

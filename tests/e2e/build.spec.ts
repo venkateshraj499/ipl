@@ -36,6 +36,8 @@ for (const [name, size] of [["phone", PHONE], ["tablet", { width: 768, height: 1
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     const clipped = await page.locator("button:visible").evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1 && !e.className.includes("truncate") && !e.closest(".sr-only")).map((e) => e.textContent));
     expect(clipped).toEqual([]);
+    const spilling = await page.locator("article:visible").evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
+    expect(spilling).toEqual([]);
     expect(await audit(page)).toEqual([]);
     await page.screenshot({ path: `test-results/build-full-${name}.png` });
     if (name !== "desktop") {
@@ -51,7 +53,7 @@ for (const [name, size] of [["phone", PHONE], ["tablet", { width: 768, height: 1
 test("build an XI by hand, save it, continue to setup", async ({ page }) => {
   await page.setViewportSize(DESKTOP);
   await open(page);
-  const names = ["Gautam Gambhir", "Faf du Plessis", "Shreyas Iyer", "Rishabh Pant", "Andre Russell", "Krunal Pandya", "Amit Mishra", "Umesh Yadav", "Shardul Thakur", "Ishant Sharma"];
+  const names = ["Shikhar Dhawan", "Manish Pandey", "Rahul Tripathi", "Jitesh Sharma", "Cameron Green", "Rahul Tewatia", "Amit Mishra", "Praveen Kumar", "Ashok Dinda", "Dhawal Kulkarni"];
   for (const n of names) await add(page, n);
   await expect(page.locator("dd:visible", { hasText: "10/11" })).toBeVisible();
   const spent = names.reduce((s, n) => s + catalogue.find((p) => p.name === n)!.priceCr, 0);
@@ -96,10 +98,10 @@ test("the overseas limit blocks a fifth with a reason", async ({ page }) => {
 test("the budget blocks with a reason", async ({ page }) => {
   await page.setViewportSize(DESKTOP);
   await open(page);
-  // The five dearest Indian players, then the dearest that still leaves ₹2cr each for the last five.
+  // The three dearest Indian players, two more that keep it under, then the dearest that still leaves ₹2cr each for the last five.
   const free = catalogue.filter((p) => !champions.arjun.includes(p.id)).sort((x, y) => y.priceCr - x.priceCr);
   const spare = free.filter((p) => !p.overseas);
-  const xi = spare.slice(0, 5);
+  const xi = [...spare.slice(0, 3), ...spare.filter((p) => p.priceCr <= 10).slice(0, 2)];
   const money = () => 100 - xi.reduce((s, p) => s + p.priceCr, 0);
   xi.push(spare.find((p) => !xi.includes(p) && money() - p.priceCr >= 10)!);
   for (const p of xi) await add(page, p.name);
@@ -115,7 +117,7 @@ test("the budget blocks with a reason", async ({ page }) => {
 test("clear can be undone", async ({ page }) => {
   await page.setViewportSize(DESKTOP);
   await open(page);
-  await add(page, "Virat Kohli");
+  await add(page, "Rohit Sharma");
   await page.getByRole("button", { name: "Clear XI" }).click();
   await expect(page.locator("dd:visible", { hasText: "0/11" })).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
@@ -210,9 +212,9 @@ test("keyboard alone can add a player", async ({ page }) => {
   await page.setViewportSize(DESKTOP);
   await open(page);
   await page.getByLabel("Search players").focus();
-  await page.keyboard.type("Virat Kohli");
-  await page.getByRole("button", { name: "Add Virat Kohli" }).focus();
+  await page.keyboard.type("Rohit Sharma");
+  await page.getByRole("button", { name: "Add Rohit Sharma" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "Remove Virat Kohli", exact: true })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Remove Rohit Sharma", exact: true })).toBeFocused();
   await expect(left(page)).toBeVisible();
 });

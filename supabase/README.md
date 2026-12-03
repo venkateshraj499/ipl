@@ -78,7 +78,9 @@ To change a password: make a new one, run `alter role game_server password '…'
 
 The past champions, and the challenges Arjun has seen off, are made up so the game doesn't start empty. Sample people can't sign in. Their matches were played by the real engine and kept because Arjun won.
 
-To remove them before launch, run [remove-samples.sql](remove-samples.sql) in the SQL editor. It leaves the past champions, whose records are also made up; change those in `src/lib/starters.ts`.
+To give the crown back to Arjun after a single test win, run [reset-crown.sql](reset-crown.sql) in the SQL editor, then `npm run db:seed` and `npm run db:samples`.
+
+To remove the sample people before launch, run [remove-samples.sql](remove-samples.sql) in the SQL editor. It leaves the past champions, whose records are also made up; change those in `src/lib/starters.ts`.
 
 ## Changing the database
 

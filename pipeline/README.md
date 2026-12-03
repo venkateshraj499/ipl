@@ -13,14 +13,15 @@
 | `7-export` | Catalogue, champion XIs, `player-review.csv` |
 
 ## Ratings
-- Every ball is compared with the same season and phase.
-- A wicket costs 8.9, 6.0 or 2.0 runs (powerplay, middle, death), measured from first-innings run expectancy.
-- Small samples shrink towards what players with similar careers achieve.
-- Ability = 40% skill, 25% career value above replacement, 15% volume, 10% consistency, 10% peak. Longevity is in the ability, so the match and the price both reflect it.
-- Phase and matchup effects shrink by amounts measured with split-half reliability. Batting hand against bowling type is the only strong matchup.
+- **`reviewed-ratings.csv` sets every player's main skill**, out of 99, judged from their record, season run and wicket charts, awards, length of career and standing. Both skills are set for all-rounders. To change a rating, edit the number and run steps 4 to 7.
+- `4-rate` also measures each player from every ball, and prints how far the reviewed ratings are from that and who was moved most. They should stay in broad agreement (rank correlation about 0.9).
+- The measured side: every ball is compared with the same season and phase. A wicket costs 8.9, 6.0 or 2.0 runs (powerplay, middle, death). Small samples shrink towards similar players. Ability = 40% skill, 25% career value, 15% volume, 10% consistency, 10% peak.
+- A skill with no reviewed number (a bowler's batting, an occasional bowler) keeps its measured place, up to 62 for batting and 60 for bowling.
+- Phase ratings, style and matchups always come from the record, centred on the rating. The match engine plays from the same numbers, so a higher rating is a better player in a match.
+- **Overall** is the main skill. For an all-rounder it joins both: `50 + ((bat - 50)^3 + (bowl - 50)^3)^(1/3)`, capped at 99.
 
 ## Prices
-Runs added above a replacement player in simulated innings, mapped to ₹2–18cr. All tunable numbers are in `config.ts`.
+**Price depends only on the overall rating** (`price.table` in `config.ts`): 90 and up is ₹18cr, 80 is ₹10cr, 70 is ₹4.5cr, 60 and under is ₹2cr. The table was set so that price follows what a rating is worth in runs. `5-price` prints that by role: players in the same ten should be worth about the same runs whatever they do.
 
 `spread` in `config.ts` puts back the gap between good and weak players that shrinking ratings towards average takes out. It is set from real strike, economy and wicket rates, and the match engine uses the same numbers. After changing it, or any rating or price, search for new champion XIs: run steps 5 and 6, then `node pipeline/7-export.ts --data-only`, search, put the names into `7-export.ts` and run it in full.
 

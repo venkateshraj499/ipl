@@ -18,6 +18,8 @@ export type Player = PlayerSummary & {
   /** Bowling style, or null if they can't be used as a bowler. */
   bowling: string | null;
   partTime: boolean;
+  /** The whole player out of 99: their main skill, or both together for an all-rounder. */
+  rating: number;
   bat: number;
   bowl: number | null;
   /** Ratings for powerplay, middle overs, death overs. */

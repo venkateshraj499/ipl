@@ -28,19 +28,19 @@ describe("a hopeless XI", () => {
   it("is told the truth about the gap, and that money was left over", async () => {
     const r = await review(match);
     expect(r.winChance).toBeGreaterThan(0.002);
-    expect(r.winChance).toBeLessThan(0.06);
+    expect(r.winChance).toBeLessThan(0.1);
     expect(verdict(r, "Meera").title).toBe("Meera had a far stronger team");
     const unspent = 100 - cheap.reduce((sum, p) => sum + p.priceCr, 0);
-    expect(unspent).toBeGreaterThan(75);
+    expect(unspent).toBeGreaterThan(60);
     expect(r.unspent).toBe(unspent);
     const list = fixes(r, nameOf);
     expect(list[0]!.title).toBe("Spend more of your budget");
     expect(list[0]!.text).toContain(`₹${unspent.toFixed(1)}cr`);
     expect(list.some((f) => f.title.startsWith("Strengthen your"))).toBe(true);
-    // Gayle, Kohli and Dravid against Jadhav, Lalit Yadav and Pujara.
+    // Warner, KL Rahul and Kallis against three of the cheapest.
     const top = r.areas.find((a) => a.id === "top")!;
     expect(top.runs).toBeLessThan(-12);
-    expect(top.theirs - top.yours).toBeGreaterThan(25);
+    expect(top.theirs - top.yours).toBeGreaterThan(15);
     for (const a of r.areas) expect(a.runs).toBeLessThanOrEqual(3);
   });
   it("gets the same answer every time", async () => expect(await review(match)).toEqual(await review(match)));

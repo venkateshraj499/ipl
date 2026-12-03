@@ -1,5 +1,5 @@
 import type { Availability } from "@/lib/rules/team";
-import { ratingsOf } from "@/lib/tiers";
+import { overallOf } from "@/lib/tiers";
 import { formatPrice, type Player } from "@/lib/types";
 import { Crown } from "./Crown";
 import { Rating, ratingColour } from "./Rating";
@@ -20,11 +20,11 @@ type Props = { player: Player; opponent: string; availability: Availability; onT
 export function PlayerCard({ player: p, opponent, availability: a, onToggle, onOpen, marquee, grouped }: Props) {
   const off = a.state === "blocked" || a.state === "champion";
   const picked = a.state === "picked";
-  const [main, second] = ratingsOf(p);
+  const main = overallOf(p);
   const Name = grouped ? "h4" : "h3";
   const quiet = picked ? "text-ink-muted" : "text-muted";
-  const rating = <Rating {...main!} paper={picked} big={marquee} />;
-  const price = <span className={`font-display font-semibold leading-none ${marquee ? "text-xl sm:text-2xl" : "text-xl"} ${off ? "text-muted" : ratingColour(main!.value, picked)}`}>{formatPrice(p.priceCr)}</span>;
+  const rating = <Rating {...main} paper={picked} big={marquee} />;
+  const price = <span className={`font-display font-semibold leading-none ${marquee ? "text-xl sm:text-2xl" : "text-xl"} ${off ? "text-muted" : ratingColour(main.value, picked)}`}>{formatPrice(p.priceCr)}</span>;
   const button = !off && (
     <button
       type="button"
@@ -47,8 +47,8 @@ export function PlayerCard({ player: p, opponent, availability: a, onToggle, onO
     <>
       <p className={`text-sm ${quiet}`}>
         {job(p)}
-        {second && <span className={off || picked ? "" : "text-chalk"}>, {second.label.toLowerCase()} {second.value}</span>}
       </p>
+      {p.role === "AR" && <p className={`text-sm ${off ? "text-muted" : ""}`}>Bat {p.bat}, bowl {p.bowl}</p>}
       {p.overseas && <p className={`text-sm ${off ? "text-muted" : ""}`}>Overseas, {p.country}</p>}
       {a.state === "champion" && <p className="flex items-center gap-1.5 text-sm text-crown"><Crown className="size-3.5 shrink-0 text-crown" />In {opponent}’s XI</p>}
       {a.state === "blocked" && <p className="text-sm">{a.reason}</p>}

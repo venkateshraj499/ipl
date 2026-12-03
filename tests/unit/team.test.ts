@@ -82,9 +82,9 @@ describe("fill", () => {
     expect(xi.filter((p) => p.bowl !== null && !p.partTime).length).toBeLessThanOrEqual(7);
   });
   test("keeps the players already chosen", () => {
-    const kohli = catalogue.find((p) => p.name === "Virat Kohli")!;
-    const xi = fillXI([kohli], catalogue, ctx({ locked }))!;
-    expect(xi[0]).toBe(kohli);
+    const rohit = catalogue.find((p) => p.name === "Rohit Sharma")!;
+    const xi = fillXI([rohit], catalogue, ctx({ locked }))!;
+    expect(xi[0]).toBe(rohit);
     expect(teamIssues(xi, ctx({ locked }))).toEqual([]);
   });
   test("respects the losing-XI rule", () => {

@@ -27,7 +27,7 @@ export function applyFilters(players: Player[], f: Filters, isOpen: (p: Player) 
       (f.origin === "all" || p.overseas === (f.origin === "overseas")) &&
       (f.price === "any" || (f.price === "low" ? p.priceCr < 5 : f.price === "mid" ? p.priceCr >= 5 && p.priceCr < 10 : p.priceCr >= 10)) &&
       (f.bowling === "any" || (p.bowl !== null && !p.partTime && spin(p) === (f.bowling === "spin"))) &&
-      (f.phase === "any" || bestAt(p, Number(f.phase)) >= 72) &&
+      (f.phase === "any" || bestAt(p, Number(f.phase)) >= 82) &&
       (!f.available || isOpen(p)),
   );
   const key: Record<Filters["sort"], (p: Player) => number> = {
@@ -37,5 +37,5 @@ export function applyFilters(players: Player[], f: Filters, isOpen: (p: Player) 
     bowl: (p) => -(p.bowl ?? 0),
     matches: (p) => -p.career.matches,
   };
-  return out.sort((a, b) => key[f.sort](a) - key[f.sort](b) || a.name.localeCompare(b.name));
+  return out.sort((a, b) => key[f.sort](a) - key[f.sort](b) || b.rating - a.rating || a.name.localeCompare(b.name));
 }

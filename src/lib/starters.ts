@@ -14,7 +14,7 @@ export type PastReign = { id: string; name: string; teamName: string; xi: Player
 /** Oldest first. The reigning champion follows the last of these. */
 export const pastReigns: PastReign[] = reignsJson.reigns.map((r) => ({ ...r, xi: playersOf(r.xi), name: NAMES[r.id]!, hours: HELD[r.id]![0], defences: HELD[r.id]![1] }));
 export const netsTeam = { ...reignsJson.nets, name: "Nets XI", xi: playersOf(reignsJson.nets.xi) };
-export const ARJUN = { name: "Arjun", teamName: "Arjun’s Invincibles", xi: playersOf(championsJson.arjun), defences: 8, hours: 50, strength: 59 };
+export const ARJUN = { name: "Arjun", teamName: "Arjun’s Invincibles", xi: playersOf(championsJson.arjun), defences: 8, hours: 50, strength: 50 };
 
 /** Reign start and end times, newest last, ending when the current reign began. */
 export function pastDates(currentSince: number) {

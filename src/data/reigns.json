@@ -6,89 +6,89 @@
    "xi": [
     "db584dad",
     "ba607b88",
-    "725529bc",
-    "c4487b84",
+    "77255a9e",
+    "3576e47e",
+    "aad0c365",
     "4a8a2e3b",
     "896d78ad",
-    "bd17b45f",
-    "f62772e5",
-    "8d2c70ad",
-    "0a3d54b9",
-    "462411b3"
+    "33a364a6",
+    "abfeb126",
+    "d2a989fc",
+    "dcf81436"
    ],
-   "strength": 43
+   "strength": 40
   },
   {
    "id": "priya",
    "teamName": "Priya’s Powerplay",
    "xi": [
+    "72861603",
     "dcce6f09",
     "740742ef",
-    "1dc12ab9",
-    "d2a6c0e6",
     "c03f1114",
-    "73ad96ed",
-    "85b3fab2",
-    "39a2dfa8",
+    "d1a60072",
+    "2a2e6343",
     "5f547c8b",
-    "41eb4a4f",
-    "2e81a32d"
+    "85aae393",
+    "9d80c5e1",
+    "6b8eb6e5",
+    "2cffab74"
    ],
-   "strength": 46
+   "strength": 37
   },
   {
    "id": "dev",
    "teamName": "Dev’s Spin Web",
    "xi": [
     "b17e2f24",
-    "0a476045",
-    "b4b99816",
-    "725529bc",
+    "e1d1b294",
     "9d430b40",
-    "a757b0d8",
-    "896d78ad",
-    "bd17b45f",
-    "f62772e5",
-    "0a3d54b9",
+    "0994d0ae",
+    "f19ccfad",
+    "0f12f9df",
+    "8e514b4c",
+    "ffe699c0",
+    "98ae73b1",
+    "a9fd84fb",
     "57ee1fde"
    ],
-   "strength": 41
+   "strength": 37
   },
   {
    "id": "kabir",
    "teamName": "Kabir’s Finishers",
    "xi": [
+    "8b3e9c7c",
     "99b75528",
-    "4329fbb5",
-    "1dc12ab9",
-    "93b4fc78",
-    "c3a96caf",
-    "0994d0ae",
-    "73ad96ed",
+    "d2a6c0e6",
+    "a757b0d8",
+    "fffa744b",
+    "872b03f7",
     "bbd41817",
-    "39a2dfa8",
-    "495d42a5",
-    "a818c1be"
+    "f62772e5",
+    "9440ef41",
+    "46a9bea1",
+    "7c3b3b78"
    ],
-   "strength": 44
+   "strength": 31
   },
   {
    "id": "sana",
    "teamName": "Sana’s Strikers",
    "xi": [
     "6c19c6e5",
-    "bb345e0b",
-    "00ea847a",
-    "ba607b88",
-    "725529bc",
     "919a3be2",
-    "bd17b45f",
+    "b57f8a9a",
+    "fd835ab3",
+    "7c503806",
     "fe93fd9d",
+    "7dcb9bc9",
+    "13c35c9e",
     "91a4a398",
-    "8d2c70ad",
-    "0a3d54b9"
+    "66b30f71",
+    "3d7e087f"
    ],
-   "strength": 39
+   "strength": 30
   }
  ],
  "nets": {
@@ -107,6 +107,6 @@
    "c8179c68",
    "46a9bea1"
   ],
-  "strength": 10
+  "strength": 8
  }
 }

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { Meter } from "@/components/ui/Meter";
 import { Sheet } from "@/components/ui/Sheet";
 import type { Availability } from "@/lib/rules/team";
-import { ratingsOf, tierOf } from "@/lib/tiers";
+import { overallOf, tierOf } from "@/lib/tiers";
 import { formatPrice, type Player } from "@/lib/types";
 
 const PHASES = ["Powerplay", "Middle overs", "Death overs"];
@@ -43,13 +43,13 @@ export function PlayerDetails({ player: p, opponent = "the champion", availabili
       description={`${roleName[p.role]}, ${p.spot.toLowerCase()}, ${hand}${p.bowling ? `, ${p.bowling.toLowerCase()}${p.partTime ? " (part-time)" : ""}` : ""}. ${p.country}${p.overseas ? " (overseas)" : ""}.`}
     >
       <div className="flex flex-col gap-6">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            {ratingsOf(p).map((r) => <Rating key={r.label} {...r} />)}
-            <span className={`font-display text-4xl font-bold ${ratingColour(ratingsOf(p)[0]!.value)}`}>{formatPrice(p.priceCr)}</span>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <div className="flex shrink-0 items-center gap-3">
+            <Rating {...overallOf(p)} big />
+            <span className={`font-display text-4xl font-bold ${ratingColour(p.rating)}`}>{formatPrice(p.priceCr)}</span>
           </div>
-          {a?.state === "open" && <Button onClick={() => onToggle?.(p)}>Add to XI</Button>}
-          {a?.state === "picked" && <Button variant="secondary" onClick={() => onToggle?.(p)}>Remove from XI</Button>}
+          {a?.state === "open" && <Button className="whitespace-nowrap" onClick={() => onToggle?.(p)}>Add to XI</Button>}
+          {a?.state === "picked" && <Button variant="secondary" className="whitespace-nowrap" onClick={() => onToggle?.(p)}>Remove from XI</Button>}
           {a?.state === "champion" && <span className="text-right text-crown">In {opponent}’s XI</span>}
           {a?.state === "blocked" && <span className="text-right">{a.reason}</span>}
         </div>

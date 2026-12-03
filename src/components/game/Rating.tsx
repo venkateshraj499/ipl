@@ -14,7 +14,7 @@ export function Rating({ label, value, paper, big }: Props) {
   const tier = tierOf(value);
   const bigSize = tier === "top" || tier === "elite" ? "text-5xl sm:text-6xl" : "text-4xl sm:text-5xl";
   return (
-    <span className={`flex shrink-0 leading-none ${big ? "items-baseline gap-1.5" : "w-14 flex-col items-center"}`}>
+    <span className={`flex shrink-0 leading-none ${big ? "items-baseline gap-1.5" : "w-16 flex-col items-center"}`}>
       <span className={`font-display leading-none ${weight[tier]} ${ratingColour(value, paper)} ${big ? bigSize : size[tier]}`}>{value}</span>
       <span className={`text-sm ${paper ? "text-ink-muted" : "text-muted"}`}>{label}</span>
     </span>

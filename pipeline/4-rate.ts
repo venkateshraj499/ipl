@@ -1,6 +1,8 @@
 // Ratings: era-adjusted skill, shrunk for sample size, plus career length, consistency and peak.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { CONFIG as C } from "./config.ts";
-import { at, clamp, mean, pearson, quantile, readJson, sd, spearman, sum, wls, writeJson } from "./lib.ts";
+import { at, clamp, mean, pearson, quantile, readJson, ROOT, sd, spearman, sum, wls, writeJson } from "./lib.ts";
 import type { Innings, Raw, Split } from "./2-aggregate.ts";
 import type { Attr } from "./3-attributes.ts";
 
@@ -81,7 +83,14 @@ function fit(d: Disc, aggs: Map<string, Agg>): Fit {
 
 const scale = (xs: number[]) => { const m = mean(xs), s = sd(xs); return (x: number) => (x - m) / s; };
 
-export function rate(d: Disc, source: Record<string, Innings[]>, pool: string[]) {
+/** A rating out of 99, and where it stands among regular players (z). Below 60 a point is worth less, because the list stops being real batters or bowlers. */
+export type Ladder = { z: (rating: number) => number; rating: (z: number) => number };
+function ladder(m: number, s: number): Ladder {
+  const z60 = (60 - m) / s, low = (z60 + 3.2) / 40;
+  return { z: (r) => (r >= 60 ? (r - m) / s : z60 - (60 - r) * low), rating: (z) => clamp(z >= z60 ? m + s * z : 60 - (z60 - z) / low, 20, 99) };
+}
+
+export function rate(d: Disc, source: Record<string, Innings[]>, pool: string[], fixed?: { l: Ladder; rating: (id: string) => number | undefined; cap: number }) {
   const aggs = new Map(Object.entries(source).map(([i, l]) => [i, aggregate(d, l)] as const).filter(([, a]) => a.all.n > 0));
   const f = fit(d, aggs);
   const est = (id: string) => {
@@ -119,7 +128,9 @@ export function rate(d: Disc, source: Record<string, Innings[]>, pool: string[])
   const out: Record<string, Rated> = {};
   for (const id of pool) {
     const a = aggs.get(id) ?? aggregate(d, []);
-    const z = zAll(comp(id));
+    const own = fixed?.rating(id), most = fixed ? fixed.l.z(fixed.cap) : Infinity;
+    const z = own !== undefined ? fixed!.l.z(own) : Math.min(most, zAll(comp(id)));
+    const show = (v: number) => Math.round(fixed ? fixed.l.rating(v) : clamp(62 + 10.5 * v, 20, 99));
     const ability = ms + ss * z;
     const rawRate = a.all.n ? a.all.value / a.all.n : 0;
     const dev = PH.map((p) => { const t = a.ph[p]!; return t.n ? (t.n / (t.n + C.phaseShrink[d][p]!)) * (t.value / t.n - rawRate) : 0; });
@@ -140,8 +151,7 @@ export function rate(d: Disc, source: Record<string, Innings[]>, pool: string[])
     }
     out[id] = {
       n: a.all.n, raw: rawRate, skill: est(id), career: career(id) ** 2, consistency: consistency(id), peak: peak(id) ** 2,
-      ability, z, rating: Math.round(clamp(62 + 10.5 * z, 20, 99)), phase,
-      phaseRating: phase.map((v) => Math.round(clamp(62 + (10.5 * (v - ms)) / ss, 20, 99))), run, wkt,
+      ability, z, rating: show(z), phase, phaseRating: phase.map((v) => show((v - ms) / ss)), run, wkt,
     };
   }
   return { out, k: f.k, repl, ms, ss, est, core, aggs };
@@ -150,9 +160,39 @@ export function rate(d: Disc, source: Record<string, Innings[]>, pool: string[])
 const balls = (l?: Innings[]) => sum((l ?? []).map((i) => sum(i.ph.map((p) => p[0]))));
 export const pool = Object.keys(raw.players).filter((i) => balls(raw.batting[i]) >= C.eligibility.minBallsFaced || balls(raw.bowling[i]) >= C.eligibility.minBallsBowled);
 
+/** Every player's main skill is set by hand in reviewed-ratings.csv, from their record, honours and standing. Change a number there and run steps 4 to 7. */
+export type Review = { role: "BAT" | "WK" | "AR" | "BOWL"; bat?: number; bowl?: number };
+export function reviews(): Map<string, Review> {
+  const ids = new Map(pool.map((i) => [attrs[i]!.name, i]));
+  return new Map(readFileSync(join(ROOT, "reviewed-ratings.csv"), "utf8").trim().split("\n").slice(1).map((line) => {
+    const [name, role, bat, bowl] = line.trim().split(",");
+    const id = ids.get(name!);
+    if (!id) throw new Error(`reviewed-ratings.csv: no player ${name}`);
+    const num = (x?: string) => (x ? Number(x) : undefined);
+    return [id, { role: role as Review["role"], bat: num(bat), bowl: num(bowl) }];
+  }));
+}
+/** Reviewed ratings, put on the same footing as the measured ones. An unreviewed second skill keeps its measured place, up to a limit. */
+function reviewed(d: Disc, source: Record<string, Innings[]>) {
+  const first = rate(d, source, pool), list = reviews();
+  const own = first.core.flatMap((i) => list.get(i)?.[d] ?? []);
+  const l = ladder(mean(own), sd(own));
+  return rate(d, source, pool, { l, rating: (i) => list.get(i)?.[d], cap: d === "bat" ? 62 : 60 });
+}
+
 function main() {
-  const bat = rate("bat", raw.batting, pool);
-  const bowl = rate("bowl", raw.bowling, pool);
+  const bat = reviewed("bat", raw.batting);
+  const bowl = reviewed("bowl", raw.bowling);
+  const measured = { bat: rate("bat", raw.batting, pool), bowl: rate("bowl", raw.bowling, pool) };
+
+  // How far each reviewed rating is from what the record alone says, for checking.
+  for (const d of ["bat", "bowl"] as const) {
+    const r = { bat, bowl }[d], ids = r.core.filter((i) => reviews().get(i)?.[d] !== undefined);
+    console.log(`\n${d}: reviewed v measured, rank correlation ${spearman(ids.map((i) => r.out[i]!.z), ids.map((i) => measured[d].out[i]!.z)).toFixed(3)}`);
+    const gap = (i: string) => r.out[i]!.z - measured[d].out[i]!.z;
+    const by = [...ids].sort((x, y) => gap(y) - gap(x));
+    console.log("raised most:", by.slice(0, 14).map((i) => `${attrs[i]!.name} ${gap(i).toFixed(1)}`).join(", "), "\nlowered most:", by.slice(-14).map((i) => `${attrs[i]!.name} ${gap(i).toFixed(1)}`).join(", "));
+  }
 
   // Matchups, as small heavily shrunk corrections in runs per ball.
   const grp = (i: string) => { const s = attrs[i]?.style; return !s ? null : s.kind === "pace" ? (s.arm === "L" ? "leftPace" : "rightPace") : /Leg|wrist/.test(s.label) ? "wristSpin" : s.arm === "L" ? "leftSpin" : "offSpin"; };
