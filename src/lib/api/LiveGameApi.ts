@@ -2,12 +2,12 @@ import { reviewMatch } from "@/lib/match/review";
 import { callToss, chooseInnings, decided, everyBowler, inputOf, logOf, scores, settlesAt, shortMargin, started, view } from "@/lib/match/stored";
 import { catalogue } from "@/lib/players";
 import { NO_LIMIT } from "@/lib/rules/title";
-import type { BuildState, Coin, Decision, HomeState, Lineup, MatchReview, Match, MatchMode, MatchSummary, PracticeTeam, Profile, Reign } from "@/lib/types";
+import { type BuildState, type Coin, type Decision, DEFEND, type GroundId, type HomeState, type Lineup, type MatchReview, type Match, type MatchMode, type MatchSummary, type PracticeTeam, type Profile, type Reign } from "@/lib/types";
 import type { ServerBuild } from "@/server/game";
-import { GameError, type GameApi, type GameErrorCode } from "./GameApi";
+import { type Defence, GameError, type GameApi, type GameErrorCode } from "./GameApi";
 import { loadLocal, newPractice, type PracticeMatch, saveLocal, settlePractice } from "./practice";
 
-const REFUSALS: readonly GameErrorCode[] = ["signIn", "isChampion", "shield", "noAttempts", "matchOpen", "illegalTeam", "notFound", "tooLate", "badRequest"];
+const REFUSALS: readonly GameErrorCode[] = ["signIn", "isChampion", "shield", "setup", "noAttempts", "matchOpen", "illegalTeam", "notFound", "tooLate", "badRequest"];
 
 /** How far this device's clock is ahead of the server's. Countdowns run on the device's clock, so times are moved to match. */
 let skew = 0;
@@ -33,6 +33,9 @@ async function rpcMatch(method: string, ...args: unknown[]): Promise<Match> {
   return { ...m, settlesAt: onThisClock(m.settlesAt), shieldUntil: onThisClock(m.shieldUntil) };
 }
 
+/** A practice opponent: kept in this browser. The title and a champion's defence are kept on the server. */
+const practice = (vs: string | null) => vs !== null && vs !== DEFEND;
+
 const SETTLE_TRIES = 8;
 const SETTLE_GAP = 1500;
 
@@ -53,7 +56,7 @@ export class LiveGameApi implements GameApi {
     this.viewer = home.viewer?.name ?? null;
     return {
       ...home,
-      champion: { ...home.champion, protectedUntil: onThisClock(home.champion.protectedUntil) },
+      champion: { ...home.champion, protectedUntil: onThisClock(home.champion.protectedUntil), setupUntil: onThisClock(home.champion.setupUntil) },
       attempts: { ...home.attempts, nextAt: onThisClock(home.attempts.nextAt) },
     };
   }
@@ -65,7 +68,7 @@ export class LiveGameApi implements GameApi {
     const { prices, signedIn, ...b } = await rpc<ServerBuild>("getBuild", vs);
     const players = catalogue.flatMap((p) => (prices[p.id] === undefined ? [] : [{ ...p, priceCr: prices[p.id]! }]));
     const local = loadLocal();
-    if (vs !== null) return { ...b, players, draft: local.practiceDraft, lineup: local.practiceLineup };
+    if (practice(vs)) return { ...b, players, draft: local.practiceDraft, lineup: local.practiceLineup };
     if (!signedIn) return { ...b, players, draft: local.draft, lineup: local.lineup };
     // The account's copy wins, so a team can be continued on another device.
     saveLocal({ ...local, draft: b.draft, lineup: b.lineup });
@@ -73,12 +76,12 @@ export class LiveGameApi implements GameApi {
   }
 
   async saveDraft(ids: string[], vs: string | null) {
-    saveLocal({ ...loadLocal(), [vs === null ? "draft" : "practiceDraft"]: ids });
-    if (vs === null) await this.push();
+    saveLocal({ ...loadLocal(), [practice(vs) ? "practiceDraft" : "draft"]: ids });
+    if (!practice(vs)) await this.push();
   }
   async saveLineup(lineup: Lineup, vs: string | null) {
-    saveLocal({ ...loadLocal(), [vs === null ? "lineup" : "practiceLineup"]: lineup });
-    if (vs === null) await this.push();
+    saveLocal({ ...loadLocal(), [practice(vs) ? "practiceLineup" : "lineup"]: lineup });
+    if (!practice(vs)) await this.push();
   }
   /** Sends the latest draft, one request at a time, skipping any overtaken while waiting. */
   private push(): Promise<void> {
@@ -99,7 +102,13 @@ export class LiveGameApi implements GameApi {
 
   // ---------- Matches
 
-  async startMatch(vs: string | null, mode: MatchMode): Promise<string> {
+  async setDefence(d: Defence) {
+    await this.saved();
+    await rpc("setDefence", d);
+    this.notify();
+  }
+
+  async startMatch(vs: string | null, mode: MatchMode, ground: GroundId | null = null): Promise<string> {
     await this.saved();
     const local = loadLocal();
     if (vs === null) {
@@ -107,7 +116,7 @@ export class LiveGameApi implements GameApi {
       this.notify();
       return id;
     }
-    const m = newPractice(await this.getBuild(vs), vs, mode, this.viewer);
+    const m = newPractice(await this.getBuild(vs), vs, mode, this.viewer, ground);
     saveLocal({ ...loadLocal(), matches: [m, ...loadLocal().matches] });
     return m.id;
   }

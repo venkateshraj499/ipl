@@ -1,6 +1,9 @@
-import type { BuildState, Coin, Decision, HomeState, Lineup, MatchReview, Match, MatchMode, PracticeTeam, Profile, Reign } from "@/lib/types";
+import type { BuildState, Coin, Decision, GroundId, HomeState, Lineup, MatchReview, Match, MatchMode, PracticeTeam, Profile, Reign } from "@/lib/types";
 
-export type GameErrorCode = "signIn" | "isChampion" | "shield" | "noAttempts" | "matchOpen" | "illegalTeam" | "notFound" | "tooLate" | "badRequest";
+/** A new champion's choices. `xi` null keeps the XI they won with. `lock` ends the setup window. */
+export type Defence = { ground: GroundId; xi: string[] | null; lineup: Lineup | null; lock: boolean };
+
+export type GameErrorCode = "signIn" | "isChampion" | "shield" | "setup" | "noAttempts" | "matchOpen" | "illegalTeam" | "notFound" | "tooLate" | "badRequest";
 
 /** A refusal the user can act on. Anything else is a loading failure. */
 export class GameError extends Error {
@@ -16,7 +19,10 @@ export interface GameApi {
   saveDraft(ids: string[], vs: string | null): Promise<void>;
   saveLineup(lineup: Lineup, vs: string | null): Promise<void>;
 
-  startMatch(vs: string | null, mode: MatchMode): Promise<string>;
+  /** `ground` is for practice: title matches are played on the champion's ground. */
+  startMatch(vs: string | null, mode: MatchMode, ground?: GroundId | null): Promise<string>;
+  /** Only the champion, during their setup window. */
+  setDefence(d: Defence): Promise<void>;
   getMatch(id: string): Promise<Match>;
   callToss(id: string, call: Coin): Promise<Match>;
   chooseInnings(id: string, choice: "bat" | "bowl"): Promise<Match>;

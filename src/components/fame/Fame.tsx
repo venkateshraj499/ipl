@@ -1,5 +1,6 @@
 "use client";
 
+import { GroundChip } from "@/components/game/Ground";
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import { PlayerDetails } from "@/components/build/PlayerDetails";
@@ -55,6 +56,7 @@ export function HallOfFame() {
                   <span className="block text-muted">
                     {r.name}{r.reignNo > 1 && `, ${ordinal(r.reignNo)} reign`}. {r.tookFrom ? `Took the crown from ${r.tookFrom}` : "The first champion"}{r.lostTo ? `, lost it to ${r.lostTo}` : ", still holds it"}.
                   </span>
+                  {r.ground && <span className="mt-1 block"><GroundChip id={r.ground} /></span>}
                 </span>
                 <Defences n={r.defences} />
               </Link>
@@ -92,6 +94,7 @@ export function ReignDetail({ id }: { id: string }) {
               {r.to === null && <p className="flex items-center gap-2 font-medium text-crown"><Crown className="size-5 text-crown" />Champion</p>}
               <h1 className="text-5xl">{r.teamName}</h1>
               <p className="mt-1 text-lg text-muted">{r.name}{r.reignNo > 1 && `, ${ordinal(r.reignNo)} reign`}</p>
+              {r.ground && <p className="mt-2"><GroundChip id={r.ground} /></p>}
             </div>
             <Defences n={r.defences} />
           </div>

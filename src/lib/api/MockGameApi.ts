@@ -1,4 +1,6 @@
 import { playOut } from "@/lib/match/engine";
+import { bestGround, groundFit } from "@/lib/match/fit";
+import { groundOf } from "@/lib/match/grounds";
 import { reviewMatch } from "@/lib/match/review";
 import { rng } from "@/lib/match/rng";
 import { ABANDONED, callToss, chooseInnings, decided, everyBowler, finished, inputOf, logOf, scores, settlesAt, shortMargin, started, view, type StoredMatch as Stored } from "@/lib/match/stored";
@@ -7,8 +9,8 @@ import { ARJUN, ARJUN_HELD, playersOf, practiceTeams, sampleMatches } from "@/li
 import { autoLineup, lineupIssues, reconcile } from "@/lib/rules/lineup";
 import { fillXI, teamIssues } from "@/lib/rules/team";
 import { MAX_ATTEMPTS, NO_LIMIT, TITLE_RULES } from "@/lib/rules/title";
-import type { Attempts, BuildState, Challenge, Champion, Coin, Decision, HomeState, Lineup, MatchReview, Match, MatchMode, MatchOutcome, MatchSummary, Opponent, PracticeTeam, Profile, Reign, Side, TeamSheet } from "@/lib/types";
-import { GameError, type GameApi } from "./GameApi";
+import { type Attempts, type BuildState, type Challenge, type Champion, type Coin, type Decision, DEFEND, type GroundId, type HomeState, type Lineup, type MatchReview, type Match, type MatchMode, type MatchOutcome, type MatchSummary, type Opponent, type PracticeTeam, type Profile, type Reign, type Side, type TeamSheet } from "@/lib/types";
+import { type Defence, GameError, type GameApi } from "./GameApi";
 
 export const scenarios = {
   guest: "Guest",
@@ -44,6 +46,12 @@ type Saved = {
   lostXIs?: string[][];
   /** Set once this user wins the crown in a match. */
   title?: Title | null;
+  /** The champion's ground, the one they won on, and the end of their setup window. Unset: the scenario's own. */
+  ground?: GroundId;
+  wonOn?: GroundId | null;
+  setupUntil?: number | null;
+  /** The XI this user, as champion, chose to defend with. */
+  defence?: Lineup | null;
   /** Defences the champion has made against this user. */
   defended?: number;
   results?: Challenge[];
@@ -61,7 +69,9 @@ const KEEP_MATCHES = 20;
 
 function preset(scenario: Scenario, now: number): Saved {
   const shielded = scenario === "shield" || scenario === "justWon";
+  const setup = scenario === "justWon" ? { setupUntil: now + TITLE_RULES.setupMinutes * MIN, wonOn: "belter" as const, ground: "green" as const } : {};
   return {
+    ...setup,
     scenario,
     viewer: scenario === "guest" ? null : "Ravi",
     attempts: scenario === "noAttempts" ? 0 : scenario === "guest" ? MAX_ATTEMPTS : 4,
@@ -113,28 +123,36 @@ const lostXIs = (s: Saved) => s.lostXIs ?? (s.scenario === "lost" ? [championXIs
 
 function championOf(s: Saved, now: number): Champion {
   const protectedUntil = s.shieldUntil !== null && s.shieldUntil > now ? s.shieldUntil : null;
-  if (s.title) return { name: s.title.name, teamName: s.title.teamName, xi: playersOf(s.title.order), defences: 0, since: s.title.since, protectedUntil };
+  const setup = { setupUntil: s.setupUntil && s.setupUntil > now ? s.setupUntil : null, wonOn: s.wonOn ?? null };
+  const xiOf = (order: string[]) => playersOf(s.defence?.order ?? order);
+  if (s.title) return { name: s.title.name, teamName: s.title.teamName, xi: xiOf(s.title.order), defences: 0, since: s.title.since, protectedUntil, ground: s.ground ?? "dust", ...setup };
   const fresh = s.shieldUntil !== null;
   if (isMine(s)) {
     const name = s.viewer ?? "Ravi";
-    return { name, teamName: `${name}’s XI`, xi: championXIs.ravi, defences: fresh ? 0 : 2, since: fresh ? now - MIN : now - 2 * HOUR, protectedUntil };
+    return {
+      name, teamName: `${name}’s XI`, xi: xiOf(championXIs.ravi.map((p) => p.id)), defences: fresh ? 0 : 2, since: fresh ? now - MIN : now - 2 * HOUR, protectedUntil,
+      ground: s.ground ?? "green", ...setup,
+    };
   }
-  if (s.scenario === "shield") return { name: "Meera", teamName: "Meera’s XI", xi: championXIs.meera, defences: s.defended ?? 0, since: now - MIN, protectedUntil };
-  return { name: ARJUN.name, teamName: ARJUN.teamName, xi: ARJUN.xi, defences: ARJUN_HELD.defences + (s.defended ?? 0), since: now - ARJUN_HELD.hours * HOUR, protectedUntil };
+  if (s.scenario === "shield") return { name: "Meera", teamName: "Meera’s XI", xi: championXIs.meera, defences: s.defended ?? 0, since: now - MIN, protectedUntil, ground: "dust", setupUntil: setup.setupUntil, wonOn: "belter" };
+  return {
+    name: ARJUN.name, teamName: ARJUN.teamName, xi: ARJUN.xi, defences: ARJUN_HELD.defences + (s.defended ?? 0), since: now - ARJUN_HELD.hours * HOUR, protectedUntil,
+    ground: ARJUN.ground, setupUntil: setup.setupUntil, wonOn: null,
+  };
 }
 
 function opponentOf(s: Saved, vs: string | null, now: number): Opponent {
-  if (vs === null) {
-    const c = championOf(s, now);
-    return { id: null, name: c.name, teamName: c.teamName, xi: c.xi };
-  }
-  const r = [...practiceTeams, ARJUN].find((x) => x.id === vs);
+  const c = championOf(s, now);
+  if (vs === null) return { id: null, name: c.name, teamName: c.teamName, xi: c.xi, ground: c.ground };
+  if (vs === DEFEND) return { id: DEFEND, name: c.name, teamName: c.teamName, xi: [], ground: c.ground };
+  if (vs === ARJUN.id) return { id: vs, name: ARJUN.name, teamName: ARJUN.teamName, xi: ARJUN.xi, ground: ARJUN.ground };
+  const r = practiceTeams.find((x) => x.id === vs);
   if (!r) throw new GameError("notFound", "That team isn’t available to practise against.");
   return { id: vs, name: r.name, teamName: r.teamName, xi: r.xi };
 }
 
 function sheetFor(s: Saved, vs: string | null, o: Opponent): { champion: TeamSheet; key: string } {
-  const own = vs === null && s.title && s.title.order.join() === o.xi.map((p) => p.id).join() ? s.lineup : null;
+  const own = vs === null && s.title && s.title.order.join() === o.xi.map((p) => p.id).join() ? (s.defence ?? s.lineup) : null;
   return { champion: { name: o.name, ...(own ?? autoLineup(o.xi)) }, key: o.xi.map((p) => p.id).join() };
 }
 
@@ -160,8 +178,10 @@ function settleMatch(s: Saved, m: StoredMatch, now: number): Saved {
   const results = [entry, ...(s.results ?? [])].slice(0, 4);
   if (!won) return done("lost", { results, defended: (s.defended ?? 0) + 1, lostXIs: [m.challenger.order, ...lostXIs(s)].slice(0, 10) });
   const shieldUntil = TITLE_RULES.shieldMinutes > 0 ? now + TITLE_RULES.shieldMinutes * MIN : null;
+  const lineup = { order: m.challenger.order, overs: m.challenger.overs, keeper: m.challenger.keeper ?? null };
   return done("won", {
-    results, scenario: "justWon", shieldUntil,
+    results, scenario: "justWon", shieldUntil, defence: null,
+    ground: bestGround(groundFit(playersOf(m.challenger.order), lineup), m.ground), wonOn: m.ground, setupUntil: now + TITLE_RULES.setupMinutes * MIN,
     title: { name: m.challenger.name, teamName: m.teamName, order: m.challenger.order, since: now },
     lineup: { order: m.challenger.order, overs: m.challenger.overs, keeper: m.challenger.keeper ?? null }, draft: m.challenger.order,
   }, shieldUntil);
@@ -199,7 +219,7 @@ function sample(x: (typeof sampleMatches)[number], now: number): StoredMatch {
   const mine = fillXI([], catalogue, { locked: new Set(o.xi.map((p) => p.id)), lostXIs: [] }, rng(x.xiSeed))!;
   const at = now - x.hoursAgo * HOUR;
   const m: StoredMatch = {
-    id: x.id, kind: x.kind, mode: "full", opponent: o.id, startedAt: at, champion: { name: o.name, ...autoLineup(o.xi) }, challenger: { name: "", ...autoLineup(mine) },
+    id: x.id, kind: x.kind, mode: "full", opponent: o.id, startedAt: at, ground: null, champion: { name: o.name, ...autoLineup(o.xi) }, challenger: { name: "", ...autoLineup(mine) },
     teamName: "", face: "heads", call: "heads", tossWinner: "challenger", battingFirst: x.xiSeed % 2 ? "challenger" : "champion", seed: x.xiSeed, force: "any",
     everyBowler: false, decisions: [], playedAt: at, outcome: x.result, settledAt: at, shieldUntil: null, defencesBefore: x.kind === "title" ? 5 : 0,
   };
@@ -281,23 +301,51 @@ export class MockGameApi implements GameApi {
 
   async getBuild(vs: string | null): Promise<BuildState> {
     const s = await this.read();
+    const now = Date.now();
+    const opponent = opponentOf(s, vs, now);
+    if (vs === DEFEND) {
+      const c = championOf(s, now);
+      if (!isMine(s)) throw new GameError("notFound", "Only the champion prepares a defence.");
+      if (!c.setupUntil) throw new GameError("tooLate", "Your setup time is over. Your ground and XI are locked in.");
+      return { players: catalogue, opponent, ground: c.ground, draft: s.draft?.length ? s.draft : c.xi.map((p) => p.id), lostXIs: [], lineup: s.lineup ?? null };
+    }
+    const title = vs === null;
     return {
       players: catalogue,
-      opponent: opponentOf(s, vs, Date.now()),
-      draft: (vs === null ? s.draft : s.practiceDraft) ?? [],
-      lostXIs: vs === null ? lostXIs(s) : [],
-      lineup: (vs === null ? s.lineup : s.practiceLineup) ?? null,
+      opponent,
+      ground: opponent.ground ?? championOf(s, now).ground,
+      draft: (title ? s.draft : s.practiceDraft) ?? [],
+      lostXIs: title ? lostXIs(s) : [],
+      lineup: (title ? s.lineup : s.practiceLineup) ?? null,
     };
   }
 
   async saveDraft(ids: string[], vs: string | null) {
-    this.quiet({ ...load(), [vs === null ? "draft" : "practiceDraft"]: ids });
+    this.quiet({ ...load(), [vs === null || vs === DEFEND ? "draft" : "practiceDraft"]: ids });
   }
   async saveLineup(lineup: Lineup, vs: string | null) {
-    this.quiet({ ...load(), [vs === null ? "lineup" : "practiceLineup"]: lineup });
+    this.quiet({ ...load(), [vs === null || vs === DEFEND ? "lineup" : "practiceLineup"]: lineup });
   }
 
-  async startMatch(vs: string | null, mode: MatchMode): Promise<string> {
+  async setDefence(d: Defence) {
+    const s = await this.read();
+    const now = Date.now();
+    const c = championOf(s, now);
+    if (!isMine(s)) throw new GameError("notFound", "Only the champion prepares a defence.");
+    if (!c.setupUntil) throw new GameError("tooLate", "Your setup time is over. Your ground and XI are locked in.");
+    if (d.ground === c.wonOn) throw new GameError("badRequest", `You won the crown at the ${groundOf(d.ground).name}. Defend it somewhere new.`);
+    let defence = s.defence ?? null;
+    if (d.xi) {
+      const xi = playersOf(d.xi);
+      const issues = teamIssues(xi, { locked: new Set(), lostXIs: [] });
+      if (issues.length) throw new GameError("illegalTeam", issues[0]!);
+      defence = reconcile(xi, d.lineup);
+      if (lineupIssues(xi, defence).length) throw new GameError("illegalTeam", lineupIssues(xi, defence)[0]!);
+    }
+    this.write({ ...s, ground: d.ground, defence, setupUntil: d.lock ? now : s.setupUntil });
+  }
+
+  async startMatch(vs: string | null, mode: MatchMode, ground: GroundId | null = null): Promise<string> {
     const s = await this.read();
     const now = Date.now();
     const title = vs === null;
@@ -308,6 +356,7 @@ export class MockGameApi implements GameApi {
       const open = s.matches?.find((m) => m.kind === "title" && !m.outcome);
       if (open) throw new GameError("matchOpen", "Finish the title match you already started.");
       if (c.protectedUntil) throw new GameError("shield", `${c.name} just took the crown. Challenges reopen when the shield ends.`);
+      if (c.setupUntil) throw new GameError("setup", `${c.name} is preparing their ground. Challenges open in a few minutes.`);
       if (limited(s) && s.attempts === 0) throw new GameError("noAttempts", "You have no attempts left.");
     }
     const opponent = opponentOf(s, vs, now);
@@ -320,7 +369,7 @@ export class MockGameApi implements GameApi {
     const me = s.viewer ?? "You";
     const seed = Math.floor(Math.random() * 2 ** 31);
     const m: StoredMatch = {
-      id: `m${now.toString(36)}${(seed % 1296).toString(36)}`, kind: title ? "title" : "practice", mode, opponent: vs, startedAt: now,
+      id: `m${now.toString(36)}${(seed % 1296).toString(36)}`, kind: title ? "title" : "practice", mode, opponent: vs, startedAt: now, ground: title ? c.ground : ground,
       champion: sheetFor(s, vs, opponent).champion, challenger: { name: me, ...lineup }, teamName: s.teamName ?? `${me}’s XI`,
       face: seed % 2 ? "heads" : "tails", call: null, tossWinner: null, battingFirst: null,
       seed, force: s.force ?? "any", everyBowler: false, decisions: [],
@@ -428,9 +477,11 @@ export class MockGameApi implements GameApi {
     const arjunFrom = now - ARJUN_HELD.hours * HOUR;
     const arjun: Reign = {
       id: ARJUN.id, name: ARJUN.name, teamName: ARJUN.teamName, xi: ARJUN.xi, defences: ARJUN_HELD.defences + (s.defended ?? 0), strength: ARJUN.strength,
-      from: arjunFrom, to: arjunTo, tookFrom: null, lostTo: held ? champ.name : null, reignNo: 1,
+      from: arjunFrom, to: arjunTo, tookFrom: null, lostTo: held ? champ.name : null, reignNo: 1, ground: ARJUN.ground,
     };
-    const current: Reign[] = held ? [{ id: "current", name: champ.name, teamName: champ.teamName, xi: champ.xi, defences: champ.defences, strength: 45, from: champ.since, to: null, tookFrom: ARJUN.name, lostTo: null, reignNo: 1 }] : [];
+    const current: Reign[] = held
+      ? [{ id: "current", name: champ.name, teamName: champ.teamName, xi: champ.xi, defences: champ.defences, strength: 45, from: champ.since, to: null, tookFrom: ARJUN.name, lostTo: null, reignNo: 1, ground: champ.ground }]
+      : [];
     return { now, reigns: [...current, arjun] };
   }
 
@@ -439,7 +490,7 @@ export class MockGameApi implements GameApi {
     const level = (x: number) => (x < 33 ? "Easy" : x < 40 ? "Medium" : "Hard") as PracticeTeam["level"];
     return [
       ...practiceTeams.map((t) => ({ id: t.id, name: t.name, teamName: t.teamName, xi: t.xi, level: level(t.strength), defences: null })),
-      ...reigns.filter((r) => r.to !== null).sort((a, b) => a.strength - b.strength).map((r) => ({ id: r.id, name: r.name, teamName: r.teamName, xi: r.xi, level: level(r.strength), defences: r.defences })),
+      ...reigns.filter((r) => r.to !== null).sort((a, b) => a.strength - b.strength).map((r) => ({ id: r.id, name: r.name, teamName: r.teamName, xi: r.xi, level: level(r.strength), defences: r.defences, ground: r.ground })),
     ];
   }
 
@@ -511,13 +562,13 @@ export class MockGameApi implements GameApi {
   /** Preview only: another player takes the title, keeping everything else. */
   stealTitle() {
     const s = load();
-    this.write({ ...s, scenario: "shield", title: null, shieldUntil: Date.now() + SHIELD, defended: 0 });
+    this.write({ ...s, scenario: "shield", title: null, shieldUntil: Date.now() + SHIELD, defended: 0, ground: undefined, wonOn: undefined, setupUntil: null, defence: null });
   }
   /** Preview only: end the shield and refill timers in a few seconds. */
   hurry() {
     const s = load();
     const soon = Date.now() + 5_000;
-    this.write({ ...s, shieldUntil: s.shieldUntil && soon, nextAt: s.nextAt && soon });
+    this.write({ ...s, shieldUntil: s.shieldUntil && soon, nextAt: s.nextAt && soon, setupUntil: s.setupUntil && soon });
   }
 
   subscribe(onChange: () => void) {

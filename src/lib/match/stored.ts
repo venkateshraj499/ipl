@@ -1,6 +1,7 @@
 import { playersOf } from "@/lib/players";
-import type { Coin, Decision, Match, MatchKind, MatchLog, MatchMode, MatchOutcome, Side, TeamSheet } from "@/lib/types";
+import type { Coin, Decision, GroundId, Match, MatchKind, MatchLog, MatchMode, MatchOutcome, Side, TeamSheet } from "@/lib/types";
 import { playMatch, playOut, type MatchInput } from "./engine";
+import { groundOf } from "./grounds";
 import { rng, type Seed } from "./rng";
 import { scoreText } from "./summary";
 
@@ -14,6 +15,8 @@ export const ABANDONED = 15 * MIN;
 
 export type StoredMatch<S extends Seed = Seed> = {
   id: string; kind: MatchKind; mode: MatchMode; opponent: string | null; startedAt: number;
+  /** Null: neutral, for matches from before grounds. */
+  ground: GroundId | null;
   champion: TeamSheet; challenger: TeamSheet; teamName: string;
   face: Coin; call: Coin | null; tossWinner: Side | null; battingFirst: Side | null;
   seed: S; everyBowler: boolean; decisions: Decision[];
@@ -24,7 +27,7 @@ export const playersIn = (m: Pick<StoredMatch, "champion" | "challenger">) => pl
 
 export function inputOf(m: StoredMatch): MatchInput {
   return {
-    seed: m.seed, champion: m.champion, challenger: m.challenger, battingFirst: m.battingFirst!, players: playersIn(m),
+    seed: m.seed, champion: m.champion, challenger: m.challenger, battingFirst: m.battingFirst!, players: playersIn(m), ground: m.ground,
     tactics: m.mode === "tactical" ? { decisions: m.decisions, everyBowler: m.everyBowler } : null,
   };
 }
@@ -40,7 +43,7 @@ export const shortMargin = (m: string) => m.replace(/ (with|off) .*$/, "");
 /** What the player is allowed to see. */
 export function view(m: StoredMatch, log = logOf(m)): Match {
   return {
-    id: m.id, kind: m.kind, mode: m.mode, champion: m.champion, challenger: m.challenger, players: playersIn(m), startedAt: m.startedAt, opponent: m.opponent,
+    id: m.id, kind: m.kind, mode: m.mode, champion: m.champion, challenger: m.challenger, players: playersIn(m), startedAt: m.startedAt, opponent: m.opponent, ground: m.ground,
     stage: m.call === null ? "call" : m.battingFirst === null ? "choose" : "play",
     toss: {
       call: m.call, face: m.call === null ? null : m.face, winner: m.tossWinner,
@@ -56,7 +59,9 @@ export function callToss<M extends StoredMatch>(m: M, call: Coin, begin: (m: M, 
   const tossWinner: Side = call === m.face ? "challenger" : "champion";
   const called = { ...m, call, tossWinner };
   if (tossWinner === "challenger") return called;
-  // Chasing is slightly the more common choice in T20.
+  // They do what captains do at this ground. Where there's no habit, chasing is slightly the more common choice in T20.
+  const lean = m.ground ? groundOf(m.ground).lean : null;
+  if (lean) return begin(called, lean === "bat" ? "champion" : "challenger");
   const draw = rng(typeof m.seed === "function" ? m.seed(-1, 0) : m.seed)();
   return begin(called, draw < 0.4 ? "champion" : "challenger");
 }

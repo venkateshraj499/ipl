@@ -1,5 +1,6 @@
 "use client";
 
+import { groundLine } from "@/components/game/Ground";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Crown } from "@/components/game/Crown";
@@ -136,7 +137,7 @@ function Play({ match, onChange }: { match: Match; onChange: (m: Match) => void 
       <h1 className="sr-only">{match.champion.name} v {match.challenger.name}</h1>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_26rem]">
         <div className="flex min-w-0 flex-col gap-3">
-          <Scoreboard sides={boardSides(match, innings)} status={statusText(match, innings, pb.finished)} />
+          <Scoreboard sides={boardSides(match, innings)} status={statusText(match, innings, pb.finished)} ground={match.ground ? groundLine(match.ground) : undefined} />
           {failed && <p role="alert" className="text-ball-text">{failed}</p>}
           {!pb.finished && point && (
             <div className="fixed inset-x-0 bottom-0 z-30 max-h-[70dvh] overflow-y-auto lg:static lg:max-h-none">

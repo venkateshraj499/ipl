@@ -66,11 +66,11 @@ export async function reviewMatch(input: MatchInput, log: MatchLog, pause: () =>
     let runs = 0;
     for (let k = 0; k < INNINGS; k++) {
       if (k % 40 === 0) await pause();
-      runs += firstInnings(k * 13 + 5, batting, field, players).runs;
+      runs += firstInnings(k * 13 + 5, batting, field, players, input.ground ?? null).runs;
     }
     return runs / INNINGS;
   };
-  const teams = { champion: theirs, challenger: mine, battingFirst: log.innings[0]!.batting, squad };
+  const teams = { champion: theirs, challenger: mine, battingFirst: log.innings[0]!.batting, squad, ground: input.ground ?? null };
   const total = log.innings[0]!.score.runs;
   const chanceAt = async (stage: Stage, n: number) => {
     let won = 0;

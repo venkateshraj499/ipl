@@ -2,7 +2,8 @@ import { ABANDONED, finished, logOf, type StoredMatch } from "@/lib/match/stored
 import { isPlayer } from "@/lib/players";
 import { autoLineup, lineupIssues, reconcile } from "@/lib/rules/lineup";
 import { teamIssues } from "@/lib/rules/team";
-import type { BuildState, Lineup, MatchMode } from "@/lib/types";
+import { isGroundId } from "@/lib/match/grounds";
+import type { BuildState, GroundId, Lineup, MatchMode } from "@/lib/types";
 import { GameError } from "./GameApi";
 
 // Practice matches and teams being built, kept in this browser.
@@ -34,7 +35,11 @@ export function loadLocal(now = Date.now()): Local {
     const playable = (m: PracticeMatch) => (m.engine ?? 1) === ENGINE && lineup(m.champion) && lineup(m.challenger);
     return {
       draft: known(s.draft), lineup: lineup(s.lineup), practiceDraft: known(s.practiceDraft), practiceLineup: lineup(s.practiceLineup),
-      matches: (s.matches ?? []).filter(playable).map((m) => (m.outcome || now - m.startedAt <= ABANDONED ? m : settlePractice(finished(m), m.startedAt + ABANDONED))),
+      matches: (s.matches ?? [])
+        .filter(playable)
+        // Matches from before grounds were played on a neutral one.
+        .map((m) => ({ ...m, ground: isGroundId(m.ground) ? m.ground : null }))
+        .map((m) => (m.outcome || now - m.startedAt <= ABANDONED ? m : settlePractice(finished(m), m.startedAt + ABANDONED))),
     };
   } catch {
     return { draft: [], lineup: null, practiceDraft: [], practiceLineup: null, matches: [] };
@@ -46,7 +51,7 @@ export function saveLocal(s: Local) {
 }
 
 /** A new practice match with the team saved for it. */
-export function newPractice(b: BuildState, vs: string, mode: MatchMode, viewer: string | null): PracticeMatch {
+export function newPractice(b: BuildState, vs: string, mode: MatchMode, viewer: string | null, ground: GroundId | null): PracticeMatch {
   const byId = new Map(b.players.map((p) => [p.id, p]));
   const xi = b.draft.flatMap((id) => byId.get(id) ?? []);
   const issues = teamIssues(xi, { locked: new Set(b.opponent.xi.map((p) => p.id)), lostXIs: [] });
@@ -58,7 +63,7 @@ export function newPractice(b: BuildState, vs: string, mode: MatchMode, viewer: 
   const seed = Math.floor(Math.random() * 2 ** 31);
   const me = viewer ?? "You";
   return {
-    id: `p${now.toString(36)}${(seed % 1296).toString(36)}`, kind: "practice", mode, opponent: vs, startedAt: now, engine: ENGINE,
+    id: `p${now.toString(36)}${(seed % 1296).toString(36)}`, kind: "practice", mode, opponent: vs, startedAt: now, engine: ENGINE, ground,
     champion: { name: b.opponent.name, ...(b.opponent.lineup ?? autoLineup(b.opponent.xi)) }, challenger: { name: me, ...plan }, teamName: `${me}’s XI`,
     face: seed % 2 ? "heads" : "tails", call: null, tossWinner: null, battingFirst: null,
     seed, everyBowler: false, decisions: [], playedAt: null, outcome: null, settledAt: null, shieldUntil: null, defencesBefore: 0,

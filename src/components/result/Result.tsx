@@ -1,5 +1,6 @@
 "use client";
 
+import { groundOf } from "@/lib/match/grounds";
 import { Dialog } from "radix-ui";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -40,18 +41,21 @@ function words(m: Match): Words {
   const won = m.log!.result!.winner === "challenger";
   const { name } = m.champion;
   const by = resultText(m);
+  const ground = m.ground ? groundOf(m.ground).name : null;
+  const at = ground ? ` at the ${ground}` : "";
+  const home = ground ? `the ${ground}` : "the crown";
   if (m.kind === "practice") return { title: won ? "Practice won" : "Practice lost", text: `${by}. Nothing was at stake.`, tone: "plain" };
   if (!m.mine) {
     // A friend's match, opened from a shared link.
     if (m.outcome === "exhibition") return { title: "Exhibition match", text: `${by}. Someone else took the crown first, so it didn’t count.`, tone: "plain" };
-    if (won) return { title: "Dethroned!", text: `${by}. ${m.challenger.name} took the crown from ${name}.`, tone: "plain" };
-    return { title: "Crown defended", text: `${by}. Title defence number ${m.defencesBefore + 1} for ${name}.`, tone: "plain" };
+    if (won) return { title: "Dethroned!", text: `${by}. ${m.challenger.name} took the crown from ${name}${at}.`, tone: "plain" };
+    return { title: "Crown defended", text: `${by}. ${name} defended ${home}: title defence number ${m.defencesBefore + 1}.`, tone: "plain" };
   }
   if (m.outcome === "exhibition") return { title: "Crown already taken", text: `Someone else beat ${name} while you were playing, so this match doesn’t count.${TITLE_RULES.limitAttempts ? " Your attempt is back." : ""} ${by}.`, tone: "plain" };
   if (won && m.outcome === null) return { title: `You’ve beaten ${name}`, text: `${by}.`, tone: "plain" };
-  if (won) return { title: "Dethroned!", text: `${by}. You’re the new No. 1.`, tone: "win" };
+  if (won) return { title: "Dethroned!", text: `${by}. You won${at}, and you’re the new No. 1. Now choose where you defend it.`, tone: "win" };
   const n = m.defencesBefore + 1;
-  return { title: "Crown defended", text: `${by}. That’s title defence number ${n} for ${name}.`, tone: "plain" };
+  return { title: "Crown defended", text: `${by}. ${name} defended ${home}: that’s title defence number ${n}.`, tone: "plain" };
 }
 
 function sides(m: Match): [BoardSide, BoardSide] {
@@ -87,9 +91,10 @@ function CrownMoment({ match, onShare }: { match: Match; onShare: () => void }) 
           <Crown className="crown-drop size-40 text-crown sm:size-56" />
           <div className="rise flex flex-col items-center gap-3" style={{ animationDelay: "650ms" }}>
             <Dialog.Title className="font-display text-7xl font-bold leading-[0.95] sm:text-8xl">You’re No. 1</Dialog.Title>
-            <Dialog.Description className="max-w-md text-lg">You took the crown from {match.champion.name}. Your XI now plays every challenger for you.</Dialog.Description>
+            <Dialog.Description className="max-w-md text-lg">You took the crown from {match.champion.name}. Now choose the ground you defend it on, and the XI to defend with.</Dialog.Description>
             <div className="mt-4 flex flex-wrap justify-center gap-3">
-              <Button onClick={() => { setOpen(false); onShare(); }}>Share your win</Button>
+              {match.outcome === "won" && <ButtonLink href="/defend">Prepare your ground</ButtonLink>}
+              <Button variant="secondary" onClick={() => { setOpen(false); onShare(); }}>Share your win</Button>
               <Dialog.Close asChild><Button variant="secondary">See the result</Button></Dialog.Close>
             </div>
           </div>
@@ -146,7 +151,8 @@ function ResultReady({ match }: { match: Match }) {
     <ButtonLink href="/build">Challenge the new champion</ButtonLink>
   ) : won ? (
     <>
-      <Button disabled={waiting} onClick={() => setShare(true)}>Share your win</Button>
+      {match.outcome === "won" && <ButtonLink href="/defend">Prepare your ground</ButtonLink>}
+      <Button variant={match.outcome === "won" ? "secondary" : "primary"} disabled={waiting} onClick={() => setShare(true)}>Share your win</Button>
       <ButtonLink href="/" variant="secondary">View your reign</ButtonLink>
     </>
   ) : (

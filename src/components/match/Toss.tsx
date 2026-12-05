@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { groundLine } from "@/components/game/Ground";
 import { Button } from "@/components/ui/Button";
+import { groundOf } from "@/lib/match/grounds";
 import { useGame } from "@/lib/api/GameProvider";
 import { verb } from "@/lib/match/view";
 import type { Coin, Match } from "@/lib/types";
@@ -53,11 +55,15 @@ export function Toss({ match, onChange, onDone }: { match: Match; onChange: (m: 
   }
 
   const won = toss.winner === "challenger";
+  const ground = match.ground ? groundOf(match.ground) : null;
   const title = !toss.call ? "Call the toss" : flipping ? "In the air" : won ? "You won the toss" : `${champion.name} won the toss`;
 
   return (
     <div className="mx-auto flex min-h-[80dvh] max-w-md flex-col items-center justify-center gap-8 text-center">
-      <p className="text-lg text-muted">{champion.name} v {challenger.name}</p>
+      <div>
+        <p className="text-lg text-muted">{champion.name} v {challenger.name}</p>
+        <p className="text-muted">{groundLine(match.ground)}</p>
+      </div>
       <CoinFace key={flipping ? "up" : "down"} face={toss.face} flipping={flipping} />
       <div className="flex flex-col gap-2">
         <h1 ref={headline} tabIndex={-1} className="text-5xl outline-none">{title}</h1>
@@ -66,6 +72,7 @@ export function Toss({ match, onChange, onDone }: { match: Match; onChange: (m: 
           {!toss.call && "Win it and you choose to bat or bowl first."}
         </p>
       </div>
+      {ground && landed && match.stage === "choose" && <p className="rounded-md border border-rule bg-board px-4 py-3">{ground.tossTip}</p>}
       {failed && <p role="alert" className="text-ball-text">That didn’t go through. Try again.</p>}
       {!toss.call ? (
         <div className="flex w-full gap-3">

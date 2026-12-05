@@ -3,6 +3,7 @@ import { shortNames } from "@/lib/names";
 import { defaultKeeper, OVERS, phaseOf } from "@/lib/rules/lineup";
 import type { Ball, BallEvent, Call, Decision, DecisionPoint, InningsLog, InningsScore, Lineup, MatchLog, MatchResult, Player, Side, TeamSheet, Wicket } from "@/lib/types";
 import { describe } from "./commentary";
+import { conditionsOf, type Conditions, type GroundId } from "./grounds";
 import { ballRng, type Seed } from "./rng";
 import { applyBowler, batPoint, BOWL_PLAN, bowlPoint, INTENT, isPoint, SET_BATTER, type Situation } from "./tactics";
 
@@ -22,11 +23,11 @@ const refs = sim.outcomes.map((o) => {
 });
 const extras = sim.extras.map((e) => ({ wide: e[0]! / e[2]!, noBall: e[1]! / e[2]! }));
 
-/** Chances of 0,1,2,3,4,6 tilted so the average is m times normal. */
+/** Chances of 0,1,2,3,4,6 tilted so the average is m times normal, then sixes scaled by `six` (the ground). */
 const cache = new Map<number, number[]>();
-function runTable(phase: number, m: number): number[] {
+function runTable(phase: number, m: number, six = 1): number[] {
   const step = Math.round(clamp(m, 0.4, 2.2) / 0.02);
-  const key = phase * 1000 + step;
+  const key = phase * 1000 + step + Math.round(six * 100) * 10000;
   const hit = cache.get(key);
   if (hit) return hit;
   const r = refs[phase]!;
@@ -42,11 +43,19 @@ function runTable(phase: number, m: number): number[] {
     if (tilt(t).reduce((s, p, j) => s + p * RUNS[j]!, 0) < target) lo = t;
     else hi = t;
   }
+  const p = tilt((lo + hi) / 2);
+  const d = p[5]! * Math.abs(six - 1);
+  // Fewer sixes: most become fours or twos. More sixes: they come from dots, singles and fours.
+  const shift = six < 1 ? [0, 0.25, 0.3, 0.1, 0.35, -1] : [-0.45, -0.25, 0, 0, -0.3, 1];
+  if (six !== 1) for (let k = 0; k < 6; k++) p[k]! += shift[k]! * d;
   let c = 0;
-  const table = tilt((lo + hi) / 2).map((p) => (c += p));
+  const table = p.map((x) => (c += x));
   cache.set(key, table);
   return table;
 }
+
+/** The engine's bowling group: rightPace, leftPace, offSpin, leftSpin, wristSpin, or null for non-bowlers. */
+export const groupOf = (id: string): string | null => sim.players[id]?.group ?? null;
 
 type Squad = Map<string, Player>;
 
@@ -66,6 +75,9 @@ type InningsInput = {
   from?: Stage;
   /** Only the score is wanted, so the balls aren't kept or described. */
   scoreOnly?: boolean;
+  ground: Conditions;
+  /** Which ground it is, for the commentary. */
+  at?: GroundId | null;
 };
 /** The state of play at the start of an over in one of the two main innings. */
 export type Stage = { innings: 0 | 1; over: number; score: InningsScore; batters: [string, string]; faced: Map<string, number> };
@@ -128,9 +140,27 @@ function playInnings(g: InningsInput): InningsLog & { pending: DecisionPoint | n
     // Replays use the same random numbers for the same over, so two of them differ by what happened and not by luck.
     if (g.scoreOnly) seq = o * 16;
     const phase = g.superOver ? 2 : phaseOf(o);
-    const r = refs[phase]!, e = extras[phase]!;
+    const r = refs[phase]!, G = g.ground;
     const bowler = overs[o]!, bw = sim.players[bowler]!;
     const spin = bw.group !== null && /Spin/.test(bw.group);
+    // The ground: the same for every ball of the over.
+    const dew = G.dew && g.index === 1 && !g.superOver && o >= 6 ? G.dew : null;
+    const wear = G.wear && g.index === 1 && !g.superOver && spin ? G.wear : null;
+    const kind = spin ? G.spin : G.pace;
+    let gm = G.run[phase]! * kind.run[phase]!, gx = G.wkt[phase]! * kind.wkt[phase]!;
+    if (dew) {
+      gm *= spin ? dew.spinRun : dew.paceRun;
+      gx *= spin ? dew.spinWkt : dew.paceWkt;
+    }
+    if (wear) {
+      gm *= wear.spinRun;
+      gx *= wear.spinWkt;
+    }
+    if (G.wrist && bw.group === "wristSpin") {
+      gm *= G.wrist.run;
+      gx *= G.wrist.wkt;
+    }
+    const e = dew ? { wide: extras[phase]!.wide * dew.wide, noBall: extras[phase]!.noBall } : extras[phase]!;
     for (let legal = 0; legal < 6 && !done; ) {
       const rnd = ballRng(g.seed, g.index, seq++);
       const striker = a, nonStriker = b;
@@ -147,8 +177,8 @@ function playInnings(g: InningsInput): InningsLog & { pending: DecisionPoint | n
       } else {
         const noBall = u < e.wide + e.noBall;
         const edge = bw.group === null ? 0 : (sim.handType[`${hand}|${bw.group}`] ?? 0) + (bt.vs[bw.group] ?? 0) - (bw.to[hand] ?? 0);
-        let m = bt.batRun[phase]! * bw.bowlRun[phase]! + (0.6 * edge) / r.perBall;
-        let x = bt.batWkt[phase]! * bw.bowlWkt[phase]!;
+        let m = (bt.batRun[phase]! * bw.bowlRun[phase]! + (0.6 * edge) / r.perBall) * gm;
+        let x = bt.batWkt[phase]! * bw.bowlWkt[phase]! * gx;
         if (!g.superOver && score.wickets >= 6 && o < 15) {
           m *= 0.93;
           x *= 0.93;
@@ -174,7 +204,7 @@ function playInnings(g: InningsInput): InningsLog & { pending: DecisionPoint | n
           ball = "W";
           wicket = wicketFor(rnd, { striker, nonStriker, bowler, spin, keeper, fielders: g.fielders });
         } else {
-          const t = runTable(phase, m);
+          const t = runTable(phase, m, G.six);
           const v = rnd();
           let k = 0;
           while (k < 5 && v > t[k]!) k++;
@@ -219,7 +249,10 @@ function playInnings(g: InningsInput): InningsLog & { pending: DecisionPoint | n
       if (legal === 6 && !done) [a, b] = [b, a];
 
       if (g.scoreOnly) continue;
-      const spoken = { batter: nameOf(striker), bowler: nameOf(bowler), fielder: wicket?.fielder ? nameOf(wicket.fielder) : null, out: nameOf(wicket?.out ?? striker), spin, ball, runs, wicket, u: rnd() };
+      const spoken = {
+        batter: nameOf(striker), bowler: nameOf(bowler), fielder: wicket?.fielder ? nameOf(wicket.fielder) : null, out: nameOf(wicket?.out ?? striker), spin, ball, runs, wicket, u: rnd(),
+        ground: g.at, over: o, chase: g.index === 1,
+      };
       balls.push({
         over: o, legal, striker, nonStriker, bowler, ball, runs, batRuns, wicket, freeHit: wasFreeHit,
         score: { ...score }, next: done ? null : [a, b], text: describe(spoken, wicket?.fielder === keeper), milestone,
@@ -233,12 +266,16 @@ const other = (s: Side): Side => (s === "champion" ? "challenger" : "champion");
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 export type Tactics = { decisions: Decision[]; everyBowler: boolean };
-/** `tactics` is set when the challenger's calls come from a user. Otherwise both sides play the recommended calls. */
-export type MatchInput = { seed: Seed; champion: TeamSheet; challenger: TeamSheet; battingFirst: Side; players: Player[]; tactics: Tactics | null };
+/**
+ * `tactics` is set when the challenger's calls come from a user. Otherwise both sides play the recommended calls.
+ * No `ground` is a neutral one. `scoreOnly` skips the ball-by-ball record, for quick simulations.
+ */
+export type MatchInput = { seed: Seed; champion: TeamSheet; challenger: TeamSheet; battingFirst: Side; players: Player[]; tactics: Tactics | null; ground?: GroundId | null; scoreOnly?: boolean };
 
 /** Plays the match, or as much of it as the decisions so far allow. The same input always gives the same match. */
-export function playMatch({ seed, champion, challenger, battingFirst, players, tactics }: MatchInput): MatchLog {
+export function playMatch({ seed, champion, challenger, battingFirst, players, tactics, ground: at, scoreOnly }: MatchInput): MatchLog {
   const squad: Squad = new Map(players.map((p) => [p.id, p]));
+  const ground = conditionsOf(at);
   const names = shortNames(players);
   const sheet = { champion, challenger };
   const decisions = new Map(tactics?.decisions.map((d) => [d.key, d]));
@@ -253,6 +290,7 @@ export function playMatch({ seed, champion, challenger, battingFirst, players, t
       candidates: over?.bowlers ?? field.order.filter((id) => squad.get(id)!.bowl !== null),
       maxWickets: over ? 2 : 10, superOver: over !== null,
       control: tactics ? { side: batting === "challenger" ? "bat" : "bowl", decisions, everyBowler: tactics.everyBowler } : null,
+      ground, at, scoreOnly,
     });
     innings.push(log);
     pending = p;
@@ -260,7 +298,7 @@ export function playMatch({ seed, champion, challenger, battingFirst, players, t
   };
   const partial = (): MatchLog => ({ innings, result: null, pending });
   const finish = (winner: Side, margin: string): MatchLog => {
-    const result: MatchResult = { winner, margin, playerOfMatch: bestPlayer(innings, winner) };
+    const result: MatchResult = { winner, margin, playerOfMatch: scoreOnly ? "" : bestPlayer(innings, winner) };
     return { innings, result, pending: null };
   };
 
@@ -300,11 +338,11 @@ export function playMatch({ seed, champion, challenger, battingFirst, players, t
 }
 
 /** One first innings with the recommended calls, for measuring how strong a batting side is against a bowling side. */
-export function firstInnings(seed: number, batting: Lineup, field: Lineup, players: Player[]): InningsScore {
+export function firstInnings(seed: number, batting: Lineup, field: Lineup, players: Player[], ground: GroundId | null = null): InningsScore {
   const squad: Squad = new Map(players.map((p) => [p.id, p]));
   return playInnings({
     seed, index: 0, batting: "challenger", squad, names: new Map(), order: batting.order, overs: field.overs, fielders: field.order, keeper: field.keeper,
-    candidates: field.order.filter((id) => squad.get(id)!.bowl !== null), maxWickets: 10, target: null, superOver: false, control: null, scoreOnly: true,
+    candidates: field.order.filter((id) => squad.get(id)!.bowl !== null), maxWickets: 10, target: null, superOver: false, control: null, scoreOnly: true, ground: conditionsOf(ground),
   }).score;
 }
 
@@ -330,12 +368,13 @@ export function stages(log: MatchLog, sheet: Record<Side, Lineup>): Stage[] {
 }
 
 /** Plays the rest of a match from one stage, with the recommended calls. Null is a tie. `firstTotal` is only needed in the second innings. */
-export function playOn(seed: number, x: { champion: Lineup; challenger: Lineup; battingFirst: Side; squad: Map<string, Player> }, stage: Stage, firstTotal: number): Side | null {
+export function playOn(seed: number, x: { champion: Lineup; challenger: Lineup; battingFirst: Side; squad: Map<string, Player>; ground?: GroundId | null }, stage: Stage, firstTotal: number): Side | null {
+  const ground = conditionsOf(x.ground);
   const run = (index: number, batting: Side, target: number | null, from?: Stage) => {
     const field = x[other(batting)];
     return playInnings({
       seed, index, batting, target, from, squad: x.squad, names: new Map(), order: x[batting].order, overs: field.overs, fielders: field.order, keeper: field.keeper,
-      candidates: field.order.filter((id) => x.squad.get(id)!.bowl !== null), maxWickets: 10, superOver: false, control: null, scoreOnly: true,
+      candidates: field.order.filter((id) => x.squad.get(id)!.bowl !== null), maxWickets: 10, superOver: false, control: null, scoreOnly: true, ground,
     }).score.runs;
   };
   const chaser = other(x.battingFirst);

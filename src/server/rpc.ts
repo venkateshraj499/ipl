@@ -1,4 +1,5 @@
 import { GameError } from "@/lib/api/GameApi";
+import { GROUND_IDS } from "@/lib/match/grounds";
 import type { BowlPlan, Coin, Decision, Lineup, MatchMode } from "@/lib/types";
 import type { Sql } from "./db";
 import * as game from "./game";
@@ -61,6 +62,10 @@ export async function rpc(sql: Sql, session: Session, method: unknown, args: unk
     case "decide": return game.decide(sql, me(), text(a), decision(b));
     case "setEveryBowler": return game.setEveryBowler(sql, me(), text(a), flag(b));
     case "settle": return game.settle(sql, me(), text(a));
+    case "setDefence": {
+      const d = (typeof a === "object" && a !== null ? a : {}) as Record<string, unknown>;
+      return game.setDefence(sql, me(), { ground: oneOf(d.ground, GROUND_IDS), xi: d.xi === null ? null : ids(d.xi, 11), lineup: lineup(d.lineup), lock: flag(d.lock) });
+    }
     case "getReigns": return game.getReigns(sql);
     case "getPracticeTeams": return game.getPracticeTeams(sql);
     case "getProfile": return user ? game.getProfile(sql, user) : null;

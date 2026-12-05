@@ -1,7 +1,7 @@
 export const steps = [
   ["Build", "Pick 11 players from IPL history with ₹100 crore. The champion’s 11 are off limits."],
   ["Challenge", "Play one T20 match against the champion. Watch it, or make the key calls yourself."],
-  ["Reign", "Win and you’re No. 1. Your team then defends the crown against everyone who comes next."],
+  ["Reign", "Win and you’re No. 1. Pick the ground you defend on, a new one each reign, and your team takes on everyone who comes next."],
 ] as const;
 
 export function HowItWorks() {

@@ -1,3 +1,4 @@
+import { groundOf } from "@/lib/match/grounds";
 import { shortNames, xiOf } from "@/lib/names";
 import { matchStars, scoreText } from "@/lib/match/summary";
 import { byMargin } from "@/lib/match/view";
@@ -19,9 +20,10 @@ export function shareHeadline(m: Match): { title: string; line: string } {
   const by = byMargin(r.margin);
   if (m.kind === "practice") return { title: won ? "Practice win" : "Practice match", line: `${m[r.winner].name} beat ${m[won ? "champion" : "challenger"].name.replace(/^You$/, "you")} ${by}` };
   if (m.outcome === "exhibition") return { title: "Exhibition", line: `${m[r.winner].name} won ${by}` };
-  if (won) return { title: "Dethroned!", line: `${m.challenger.name} beat ${m.champion.name} ${by} and took the crown` };
+  const at = m.ground ? ` at the ${groundOf(m.ground).name}` : "";
+  if (won) return { title: "Dethroned!", line: `${m.challenger.name} beat ${m.champion.name}${at} ${by} and took the crown` };
   const n = m.defencesBefore + 1;
-  return { title: "Crown defended", line: `${m.champion.name} beat ${m.challenger.name} ${by}. ${n} title ${n === 1 ? "defence" : "defences"}` };
+  return { title: "Crown defended", line: `${m.champion.name} defended the ${m.ground ? groundOf(m.ground).name : "crown"}, beating ${m.challenger.name} ${by}. ${n} title ${n === 1 ? "defence" : "defences"}` };
 }
 
 function crown(c: CanvasRenderingContext2D, x: number, y: number, w: number, fill: string) {

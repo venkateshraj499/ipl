@@ -1,4 +1,6 @@
 import { Crown } from "@/components/game/Crown";
+import { GroundFacts, PitchIcon } from "@/components/game/Ground";
+import { groundOf } from "@/lib/match/grounds";
 import { XIList } from "@/components/game/XIList";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
@@ -23,6 +25,15 @@ export function ChampionBoard({ champion: c }: { champion: Champion }) {
             <span className="mt-1 text-sm text-muted">title {c.defences === 1 ? "defence" : "defences"}</span>
           </p>
         </div>
+        {c.ground && (
+          <div className="flex flex-col gap-1 border-b border-rule px-4 py-3">
+            <p className="flex items-center gap-2 font-medium">
+              <PitchIcon className="size-4 text-muted" />
+              {c.setupUntil ? `Groundstaff preparing. ${groundOf(c.ground).name} for now` : `Defends at the ${groundOf(c.ground).name}`}
+            </p>
+            <GroundFacts id={c.ground} />
+          </div>
+        )}
         <div className="hidden lg:block">
           <XIList players={c.xi} side="champion" compact />
         </div>

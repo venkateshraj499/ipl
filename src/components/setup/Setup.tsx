@@ -11,7 +11,7 @@ import { shortNames } from "@/lib/names";
 import { withVs } from "@/lib/routes";
 import { autoOrder, autoOvers, keeperOf, reconcile } from "@/lib/rules/lineup";
 import { teamIssues } from "@/lib/rules/team";
-import type { BuildState, Lineup, Player } from "@/lib/types";
+import { type BuildState, DEFEND, type Lineup, type Player } from "@/lib/types";
 import { BattingTab } from "./BattingTab";
 import { BowlingTab } from "./BowlingTab";
 
@@ -52,6 +52,7 @@ function SetupReady({ xi, saved, vs }: { xi: Player[]; saved: Lineup | null; vs:
   const [saveFailed, setSaveFailed] = useState(false);
   const names = useMemo(() => shortNames(xi), [xi]);
   const byId = useMemo(() => new Map(xi.map((p) => [p.id, p])), [xi]);
+  const next = vs === DEFEND ? "Continue to your ground" : "Continue to preview";
 
   function save(next: Lineup) {
     setLineup(next);
@@ -64,7 +65,7 @@ function SetupReady({ xi, saved, vs }: { xi: Player[]; saved: Lineup | null; vs:
   }
   async function proceed() {
     await api.saveLineup(lineup, vs).catch(() => setSaveFailed(true));
-    router.push(withVs("/match/preview", vs));
+    router.push(vs === DEFEND ? "/defend" : withVs("/match/preview", vs));
   }
 
   return (
@@ -76,7 +77,7 @@ function SetupReady({ xi, saved, vs }: { xi: Player[]; saved: Lineup | null; vs:
         </div>
         <div className="hidden gap-3 lg:flex">
           <ButtonLink href={withVs("/build", vs)} variant="secondary">Back to your XI</ButtonLink>
-          <Button onClick={proceed}>Continue to preview</Button>
+          <Button onClick={proceed}>{next}</Button>
         </div>
       </div>
       {saveFailed && <p role="status" className="mb-4 text-ball-text">Your setup isn’t being saved on this device.</p>}
@@ -99,7 +100,7 @@ function SetupReady({ xi, saved, vs }: { xi: Player[]; saved: Lineup | null; vs:
 
       <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-rule bg-board px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 lg:hidden">
         <ButtonLink href={withVs("/build", vs)} variant="secondary" compact className="flex-1">Back</ButtonLink>
-        <Button className="flex-[2]" onClick={proceed}>Continue to preview</Button>
+        <Button className="flex-[2]" onClick={proceed}>{next}</Button>
       </div>
       <Toast open={toast.open} onOpenChange={(open) => setToast({ ...toast, open })} message={toast.message} action={toast.undo ? { label: "Undo", onClick: () => save(toast.undo!) } : undefined} />
     </div>

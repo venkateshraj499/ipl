@@ -3,18 +3,19 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { Crown } from "@/components/game/Crown";
+import { GroundFacts, GroundPicker, groundLine } from "@/components/game/Ground";
 import { ChallengeBlocked } from "@/components/home/ChallengePanel";
 import { NotReady, readyXI } from "@/components/setup/Setup";
 import { SignInSheet } from "@/components/shell/SignInSheet";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { LoadError, LoadingRows, OpenMatch } from "@/components/ui/States";
+import { LoadError, LoadingRows, Notice, OpenMatch } from "@/components/ui/States";
 import { GameError } from "@/lib/api/GameApi";
 import { useBuild, useGame } from "@/lib/api/GameProvider";
 import { possessive, shortNames } from "@/lib/names";
 import { withVs } from "@/lib/routes";
 import { onPaper } from "@/lib/match/review";
 import { autoLineup, keeperOf, oversBowled, reconcile } from "@/lib/rules/lineup";
-import type { HomeState, Lineup, MatchMode, Opponent, Player } from "@/lib/types";
+import { DEFEND, type GroundId, type HomeState, type Lineup, type MatchMode, type Opponent, type Player } from "@/lib/types";
 
 const MODES: { mode: MatchMode; name: string; text: string }[] = [
   { mode: "full", name: "Full simulation", text: "Watch your plan play out. About 3 minutes." },
@@ -27,9 +28,10 @@ export function Preview({ vs }: { vs: string | null }) {
   if (state.status === "error" || home.status === "error") return <LoadError title="The match didn’t load" onRetry={() => { reload(); reloadHome(); }} error={state.status === "error" ? state.error : null} />;
   if (state.status === "loading" || home.status === "loading") return <LoadingRows label="Loading the match" rows={5} />;
   if (vs === null && home.data.activeMatch) return <OpenMatch id={home.data.activeMatch} />;
+  if (vs === DEFEND) return <Notice title="This XI is for your defence" action={<ButtonLink href="/defend">Back to your ground</ButtonLink>}>Champions don’t play a preview. Lock in your ground and XI instead.</Notice>;
   const { xi, issues } = readyXI(state.data);
   if (issues.length) return <NotReady issues={issues} vs={vs} />;
-  return <PreviewReady vs={vs} home={home.data} opponent={state.data.opponent} xi={xi} lineup={reconcile(xi, state.data.lineup)} />;
+  return <PreviewReady vs={vs} home={home.data} opponent={state.data.opponent} ground={state.data.ground} xi={xi} lineup={reconcile(xi, state.data.lineup)} />;
 }
 
 function Attack({ overs, names, side, label }: { overs: string[]; names: Map<string, string>; side: "champion" | "challenger"; label: string }) {
@@ -72,9 +74,9 @@ function OnPaper({ theirs, mine, squad, them }: { theirs: Lineup; mine: Lineup; 
   );
 }
 
-type Ready = { vs: string | null; home: HomeState; opponent: Opponent; xi: Player[]; lineup: Lineup };
+type Ready = { vs: string | null; home: HomeState; opponent: Opponent; ground: GroundId | null; xi: Player[]; lineup: Lineup };
 
-function PreviewReady({ vs, home, opponent, xi, lineup }: Ready) {
+function PreviewReady({ vs, home, opponent, ground: start, xi, lineup }: Ready) {
   const { api, refresh } = useGame();
   const router = useRouter();
   const [mode, setMode] = useState<MatchMode>("full");
@@ -83,6 +85,8 @@ function PreviewReady({ vs, home, opponent, xi, lineup }: Ready) {
   const [signIn, setSignIn] = useState(false);
   const [adBusy, setAdBusy] = useState(false);
   const title = vs === null;
+  // Practice can be on any ground. It starts on the one this opponent would really be played on.
+  const [ground, setGround] = useState<GroundId | null>(start ?? "belter");
   const me = home.viewer?.name ?? "You";
   const theirs = useMemo(() => opponent.lineup ?? autoLineup(opponent.xi), [opponent]);
   const names = useMemo(() => shortNames([...opponent.xi, ...xi]), [opponent.xi, xi]);
@@ -90,7 +94,7 @@ function PreviewReady({ vs, home, opponent, xi, lineup }: Ready) {
   const squad = useMemo(() => new Map([...opponent.xi, ...xi].map((p) => [p.id, p])), [opponent.xi, xi]);
   const keepers = [keeperOf(opponent.xi, theirs), keeperOf(xi, lineup)];
   const dagger = (id: string, k: string | null) => id === k && <><span aria-hidden> †</span><span className="sr-only">, wicketkeeper</span></>;
-  const blocked = title && (home.viewerIsChampion || home.champion.protectedUntil !== null || home.attempts.left === 0);
+  const blocked = title && (home.viewerIsChampion || home.champion.protectedUntil !== null || home.champion.setupUntil !== null || home.attempts.left === 0);
   const onTimer = useCallback(() => refresh(), [refresh]);
 
   async function onAd() {
@@ -103,7 +107,7 @@ function PreviewReady({ vs, home, opponent, xi, lineup }: Ready) {
     setBusy(true);
     setError(null);
     try {
-      router.push(`/match/${await api.startMatch(vs, mode)}`);
+      router.push(`/match/${await api.startMatch(vs, mode, title ? null : ground)}`);
     } catch (e) {
       setError(e instanceof GameError ? e.message : `The match didn’t start. ${home.attempts.limited ? "No attempt was used. " : ""}Try again.`);
       refresh();
@@ -116,8 +120,9 @@ function PreviewReady({ vs, home, opponent, xi, lineup }: Ready) {
       <div className="flex flex-col gap-2">
         <h1 className="text-4xl sm:text-5xl">{title ? "Playing for the crown" : "Practice match"}</h1>
         <p className="text-muted">
-          {title ? `Beat ${opponent.name} and you become No. 1. One match decides it.` : `${opponent.teamName}. Nothing is at stake.`} Neutral ground, 20 overs a side.
+          {title ? `Beat ${opponent.name} and you become No. 1. One match decides it.` : `${opponent.teamName}. Nothing is at stake.`} 20 overs a side.
         </p>
+        {title && <p className="font-medium">{groundLine(start)}</p>}
       </div>
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
@@ -146,6 +151,16 @@ function PreviewReady({ vs, home, opponent, xi, lineup }: Ready) {
         </section>
 
         <section aria-label="Start the match" className="flex flex-col gap-4">
+          {title ? (
+            start && (
+              <div className="flex flex-col gap-2 rounded-md bg-board p-4">
+                <h2 className="text-2xl">{`${possessive(opponent.name)} ground`}</h2>
+                <GroundFacts id={start} />
+              </div>
+            )
+          ) : (
+            <GroundPicker legend="Where do you want to play?" value={ground} onChange={setGround} />
+          )}
           <fieldset className="flex flex-col gap-2">
             <legend className="pb-2 font-display text-2xl font-semibold">How do you want to play?</legend>
             {MODES.map((m) => (
@@ -160,7 +175,7 @@ function PreviewReady({ vs, home, opponent, xi, lineup }: Ready) {
           </fieldset>
           {error && <p role="alert" className="rounded-md border border-ball-text p-3">{error}</p>}
           {blocked ? (
-            <ChallengeBlocked data={home} onShieldEnd={onTimer} onAttemptReady={onTimer} onAd={onAd} adBusy={adBusy} />
+            <ChallengeBlocked data={home} onShieldEnd={onTimer} onSetupEnd={onTimer} onAttemptReady={onTimer} onAd={onAd} adBusy={adBusy} />
           ) : (
             <Button full onClick={play} disabled={busy}>{busy ? "Starting…" : title ? "Play for the crown" : "Play practice match"}</Button>
           )}

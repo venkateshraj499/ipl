@@ -2,6 +2,8 @@ import { createHmac, randomBytes, randomInt } from "node:crypto";
 import type postgres from "postgres";
 import { GameError } from "@/lib/api/GameApi";
 import { playMatch } from "@/lib/match/engine";
+import { bestGround, groundFit } from "@/lib/match/fit";
+import { groundOf, type GroundId } from "@/lib/match/grounds";
 import type { Seed } from "@/lib/match/rng";
 import { ABANDONED, callToss, chooseInnings, decided, everyBowler, finished, inputOf, MATCH_WINDOW, scores, shortMargin, started, view, type StoredMatch } from "@/lib/match/stored";
 import { isPlayer, playersOf } from "@/lib/players";
@@ -9,7 +11,7 @@ import { lineupIssues, reconcile } from "@/lib/rules/lineup";
 import { teamIssues } from "@/lib/rules/team";
 import { MAX_ATTEMPTS, NO_LIMIT, TITLE_RULES } from "@/lib/rules/title";
 import { practiceTeams } from "@/lib/starters";
-import type { Attempts, BuildState, Challenge, Champion, Coin, Decision, DecisionPoint, HomeState, Lineup, Match, MatchLog, MatchMode, MatchOutcome, MatchSummary, Opponent, PracticeTeam, Profile, Reign, Side } from "@/lib/types";
+import { type Attempts, type BuildState, type Challenge, type Champion, type Coin, DEFEND, type Decision, type DecisionPoint, type HomeState, type Lineup, type Match, type MatchLog, type MatchMode, type MatchOutcome, type MatchSummary, type Opponent, type PracticeTeam, type Profile, type Reign, type Side } from "@/lib/types";
 import type { Db, Sql } from "./db";
 import type { User } from "./users";
 
@@ -61,6 +63,7 @@ async function changeAttempts(tx: Db, u: User, by: number, now: number, ad = fal
 type ReignRow = {
   id: string; number: number; user_id: string | null; name: string; team_name: string; batting: string[]; overs: string[];
   defences: number; strength: number; started_at: Date; shield_until: Date | null; ended_at: Date | null; keeper: string | null;
+  ground: GroundId | null; won_on: GroundId | null; setup_until: Date | null;
 };
 
 async function currentReign(sql: Db): Promise<ReignRow> {
@@ -75,11 +78,15 @@ function shieldOf(r: ReignRow, now: number): number | null {
   return end !== null && end > now ? end : null;
 }
 
+/** When the champion's setup window ends, while it is still open. */
+const setupOf = (r: ReignRow, now: number): number | null => (r.setup_until && ms(r.setup_until) > now ? ms(r.setup_until) : null);
+
 const championOf = (r: ReignRow, now: number): Champion => ({
   name: r.name, teamName: r.team_name, xi: playersOf(r.batting), defences: r.defences, since: ms(r.started_at), protectedUntil: shieldOf(r, now),
+  ground: r.ground, setupUntil: setupOf(r, now), wonOn: r.won_on,
 });
 const opponentOf = (r: ReignRow, id: string | null): Opponent => ({
-  id, name: r.name, teamName: r.team_name, xi: playersOf(r.batting), lineup: { order: r.batting, overs: r.overs, keeper: r.keeper },
+  id, name: r.name, teamName: r.team_name, xi: playersOf(r.batting), lineup: { order: r.batting, overs: r.overs, keeper: r.keeper }, ground: r.ground,
 });
 
 // ---------- Matches
@@ -92,7 +99,7 @@ type MatchRow = {
   every_bowler: boolean; decisions: Decision[]; started_at: Date; played_at: Date | null; due_at: Date | null;
   winner: Side | null; champion_score: string | null; challenger_score: string | null; margin: string | null; log: MatchLog | null;
   outcome: MatchOutcome | null; settled_at: Date | null; shield_until: Date | null;
-  champion_keeper: string | null; challenger_keeper: string | null;
+  champion_keeper: string | null; challenger_keeper: string | null; ground: GroundId | null;
 };
 
 /** One number per delivery that only the server can work out. */
@@ -100,7 +107,7 @@ export const ballSeed = (secret: Buffer): Seed => (innings, ball) => createHmac(
 
 function stored(r: MatchRow): StoredMatch {
   return {
-    id: r.id, kind: "title", mode: r.mode, opponent: null, startedAt: ms(r.started_at),
+    id: r.id, kind: "title", mode: r.mode, opponent: null, startedAt: ms(r.started_at), ground: r.ground,
     champion: { name: r.champion_name, order: r.champion_order, overs: r.champion_overs, keeper: r.champion_keeper },
     challenger: { name: r.challenger_name, order: r.challenger_order, overs: r.challenger_overs, keeper: r.challenger_keeper }, teamName: r.team_name,
     face: r.face, call: r.call, tossWinner: r.toss_winner, battingFirst: r.batting_first,
@@ -207,9 +214,13 @@ async function settleOne(tx: Db, m: MatchRow, reign: ReignRow, at: Date): Promis
   const shield = TITLE_RULES.shieldMinutes > 0 ? new Date(ms(at) + TITLE_RULES.shieldMinutes * MIN) : null;
   await tx`update matches set outcome = 'won', settled_at = ${at}, shield_until = ${shield}, defences_before = ${reign.defences} where id = ${m.id}`;
   await tx`update reigns set ended_at = greatest(${at}, started_at) where id = ${reign.id}`;
+  // Until the new champion chooses, they defend with the XI they won with, on the other ground that suits it best.
+  const xi = playersOf(m.challenger_order);
+  const ground = bestGround(groundFit(xi, { order: m.challenger_order, overs: m.challenger_overs, keeper: m.challenger_keeper }), m.ground);
+  const setup = new Date(ms(at) + TITLE_RULES.setupMinutes * MIN);
   const [next] = await tx<ReignRow[]>`
-    insert into reigns (user_id, name, team_name, batting, overs, keeper, started_at, shield_until)
-    values (${m.user_id}, ${m.challenger_name}, ${m.team_name}, ${m.challenger_order}, ${m.challenger_overs}, ${m.challenger_keeper}, ${at}, ${shield}) returning *`;
+    insert into reigns (user_id, name, team_name, batting, overs, keeper, started_at, shield_until, ground, won_on, setup_until)
+    values (${m.user_id}, ${m.challenger_name}, ${m.team_name}, ${m.challenger_order}, ${m.challenger_overs}, ${m.challenger_keeper}, ${at}, ${shield}, ${ground}, ${m.ground}, ${setup}) returning *`;
   return next!;
 }
 
@@ -264,16 +275,40 @@ const lostXIs = async (sql: Db, user: User) =>
 export type ServerBuild = Omit<BuildState, "players"> & { prices: Record<string, number>; signedIn: boolean };
 
 export async function getBuild(sql: Sql, user: User | null, vs: string | null): Promise<ServerBuild> {
+  if (vs === DEFEND) return defendBuild(sql, user);
   return settled(sql, async () => {
     const title = vs === null;
-    const [priced, opponent, draft, lost] = await Promise.all([
+    const [priced, reign, practice, draft, lost] = await Promise.all([
       prices(sql),
-      title ? currentReign(sql).then((r) => opponentOf(r, null)) : practiceOpponent(sql, vs),
+      currentReign(sql),
+      title ? null : practiceOpponent(sql, vs),
       title && user ? sql<{ xi: string[]; lineup: Lineup | null }[]>`select xi, lineup from drafts where user_id = ${user.id}` : [],
       title && user ? lostXIs(sql, user) : [],
     ]);
-    return { prices: priced, opponent, draft: draft[0]?.xi ?? [], lineup: draft[0]?.lineup ?? null, lostXIs: lost, signedIn: user !== null };
+    const opponent = practice ?? opponentOf(reign, null);
+    // Practice starts on the opponent's own ground if they were a champion, otherwise on today's title ground.
+    const ground = practice?.ground ?? reign.ground;
+    return { prices: priced, opponent, ground, draft: draft[0]?.xi ?? [], lineup: draft[0]?.lineup ?? null, lostXIs: lost, signedIn: user !== null };
   });
+}
+
+/** A new champion choosing the XI to defend with: no players locked, no losing XIs to change from. */
+async function defendBuild(sql: Sql, user: User | null): Promise<ServerBuild> {
+  if (!user) throw new GameError("signIn", "Sign in to prepare your defence.");
+  const [now, priced, reign, draft] = await Promise.all([
+    clock(sql),
+    prices(sql),
+    currentReign(sql),
+    sql<{ xi: string[]; lineup: Lineup | null; updated_at: Date }[]>`select xi, lineup, updated_at from drafts where user_id = ${user.id}`,
+  ]);
+  if (reign.user_id !== user.id) throw new GameError("notFound", "Only the champion prepares a defence.");
+  if (!setupOf(reign, now)) throw new GameError("tooLate", "Your setup time is over. Your ground and XI are locked in.");
+  // A team saved since winning is the one being worked on. Otherwise start from the winning XI.
+  const d = draft[0] && ms(draft[0].updated_at) >= ms(reign.started_at) ? draft[0] : { xi: reign.batting, lineup: { order: reign.batting, overs: reign.overs, keeper: reign.keeper } };
+  return {
+    prices: priced, opponent: { id: DEFEND, name: reign.name, teamName: reign.team_name, xi: [], ground: reign.ground }, ground: reign.ground,
+    draft: d.xi, lineup: d.lineup, lostXIs: [], signedIn: true,
+  };
 }
 async function practiceOpponent(sql: Db, id: string): Promise<Opponent> {
   const team = practiceTeams.find((t) => t.id === id);
@@ -303,6 +338,7 @@ export async function startMatch(sql: Sql, user: User, mode: MatchMode, xi: stri
     const [open] = await tx`select 1 from matches where user_id = ${me.id} and outcome is null`;
     if (open) throw new GameError("matchOpen", "Finish the title match you already started.");
     if (shieldOf(reign, now)) throw new GameError("shield", `${reign.name} just took the crown. Challenges reopen when the shield ends.`);
+    if (setupOf(reign, now)) throw new GameError("setup", `${reign.name} is preparing their ground. Challenges open in a few minutes.`);
     if (attemptsAt(me, now).left === 0) throw new GameError("noAttempts", "You have no attempts left.");
 
     const picked = playersOf(xi).map((p) => ({ ...p, priceCr: price[p.id]! }));
@@ -314,9 +350,9 @@ export async function startMatch(sql: Sql, user: User, mode: MatchMode, xi: stri
 
     await changeAttempts(tx, me, -1, now);
     const [m] = await tx<{ id: string }[]>`
-      insert into matches (user_id, reign_id, mode, secret, champion_name, champion_order, champion_overs, champion_keeper, challenger_name, team_name, challenger_order, challenger_overs, challenger_keeper, defences_before, face, started_at)
+      insert into matches (user_id, reign_id, mode, secret, champion_name, champion_order, champion_overs, champion_keeper, challenger_name, team_name, challenger_order, challenger_overs, challenger_keeper, defences_before, face, started_at, ground)
       values (${me.id}, ${reign.id}, ${mode}, ${randomBytes(32)}, ${reign.name}, ${reign.batting}, ${reign.overs}, ${reign.keeper}, ${me.name}, ${me.team_name ?? teamName(me.name)}, ${plan.order}, ${plan.overs}, ${plan.keeper ?? null},
-        ${reign.defences}, ${randomInt(2) ? "heads" : "tails"}, ${new Date(now)})
+        ${reign.defences}, ${randomInt(2) ? "heads" : "tails"}, ${new Date(now)}, ${reign.ground})
       returning id`;
     return m!.id;
   });
@@ -376,7 +412,7 @@ export async function getReigns(sql: Sql): Promise<{ now: number; reigns: Reign[
       now,
       reigns: rows.map((r) => ({
         id: r.id, name: r.name, teamName: r.team_name, xi: playersOf(r.batting), defences: r.defences, strength: r.strength,
-        from: ms(r.started_at), to: r.ended_at ? ms(r.ended_at) : null, tookFrom: r.took_from, lostTo: r.lost_to, reignNo: r.reign_no,
+        from: ms(r.started_at), to: r.ended_at ? ms(r.ended_at) : null, tookFrom: r.took_from, lostTo: r.lost_to, reignNo: r.reign_no, ground: r.ground,
       })),
     };
   });
@@ -439,6 +475,37 @@ export async function setTeamName(sql: Sql, user: User, team: string | null) {
     await crownLock(tx);
     const [u] = await tx<{ name: string }[]>`update users set team_name = ${team} where id = ${user.id} returning name`;
     await tx`update reigns set team_name = ${team ?? teamName(u!.name)} where user_id = ${user.id} and ended_at is null`;
+  });
+}
+
+/**
+ * A new champion's ground, and the XI they defend with (null keeps the winning XI). Allowed only during the setup window.
+ * `lock` ends the window, so challenges open straight away.
+ */
+export async function setDefence(sql: Sql, user: User, d: { ground: GroundId; xi: string[] | null; lineup: Lineup | null; lock: boolean }) {
+  const price = d.xi ? await prices(sql) : null;
+  await sql.begin(async (tx) => {
+    await crownLock(tx);
+    const reign = await currentReign(tx);
+    const now = await clock(tx);
+    if (reign.user_id !== user.id) throw new GameError("notFound", "Only the champion prepares a defence.");
+    if (!setupOf(reign, now)) throw new GameError("tooLate", "Your setup time is over. Your ground and XI are locked in.");
+    if (d.ground === reign.won_on) throw new GameError("badRequest", `You won the crown at the ${groundOf(d.ground).name}. Defend it somewhere new.`);
+    let plan: Lineup = { order: reign.batting, overs: reign.overs, keeper: reign.keeper };
+    if (d.xi) {
+      const unknown = d.xi.filter((id) => !isPlayer(id) || price![id] === undefined);
+      if (unknown.length) throw new GameError("illegalTeam", "A player in your XI can’t be picked any more.");
+      const picked = playersOf(d.xi).map((p) => ({ ...p, priceCr: price![p.id]! }));
+      const issues = teamIssues(picked, { locked: new Set(), lostXIs: [] });
+      if (issues.length) throw new GameError("illegalTeam", issues[0]!);
+      plan = reconcile(picked, d.lineup);
+      const planIssues = lineupIssues(picked, plan);
+      if (planIssues.length) throw new GameError("illegalTeam", planIssues[0]!);
+    }
+    await tx`
+      update reigns set ground = ${d.ground}, batting = ${plan.order}, overs = ${plan.overs}, keeper = ${plan.keeper ?? null},
+        setup_until = ${d.lock ? new Date(now) : reign.setup_until}
+      where id = ${reign.id}`;
   });
 }
 

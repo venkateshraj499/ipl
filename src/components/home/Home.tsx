@@ -14,7 +14,9 @@ import { HowItWorks } from "./HowItWorks";
 import { RecentChallenges } from "./RecentChallenges";
 
 function headline({ champion: c, viewerIsChampion }: HomeState): [string, string] {
+  if (viewerIsChampion && c.setupUntil) return ["You hold the crown", "Choose the ground you’ll defend on, and the XI to defend with. Challenges open when you lock them in."];
   if (viewerIsChampion) return ["You hold the crown", "Your team plays every challenge for you. You stay No. 1 until someone beats it."];
+  if (c.setupUntil) return [`${c.name} just took the crown`, "They’re choosing the ground to defend on. Challenges open as soon as they lock it in."];
   if (c.protectedUntil) return [`${c.name} just took the crown`, "New champions get a short shield. You can challenge as soon as it ends."];
   return [`${c.name} holds the crown`, `Pick 11 players, beat ${c.name}’s team in one T20 match, and you become No. 1.`];
 }
@@ -66,6 +68,10 @@ export function Home() {
     say(viewerIsChampion ? "Your shield has ended. Challengers can play you now." : "Challenges are open again.");
     refresh();
   }, [say, refresh, viewerIsChampion]);
+  const onSetupEnd = useCallback(() => {
+    say(viewerIsChampion ? "Your ground and XI are locked in. Challengers can play you now." : "Challenges are open.");
+    refresh();
+  }, [say, refresh, viewerIsChampion]);
   const onAttemptReady = useCallback(() => {
     say("You have a new attempt.");
     refresh();
@@ -104,7 +110,7 @@ export function Home() {
             <h1 className="text-6xl font-bold leading-[0.95] sm:text-7xl lg:text-8xl">{title}</h1>
             <p className="max-w-md text-lg">{text}</p>
             <div className="max-w-md">
-              <ChallengePanel data={data} onSignIn={() => setSignIn(true)} onShieldEnd={onShieldEnd} onAttemptReady={onAttemptReady} onAd={onAd} adBusy={adBusy} />
+              <ChallengePanel data={data} onSignIn={() => setSignIn(true)} onShieldEnd={onShieldEnd} onSetupEnd={onSetupEnd} onAttemptReady={onAttemptReady} onAd={onAd} adBusy={adBusy} />
             </div>
           </div>
           <ChampionBoard champion={data.champion} />

@@ -1,6 +1,10 @@
-import type { Ball, Wicket } from "@/lib/types";
+import type { Ball, GroundId, Wicket } from "@/lib/types";
 
-type Ctx = { batter: string; bowler: string; fielder: string | null; out: string; spin: boolean; ball: Ball; runs?: number; wicket: Wicket | null; u: number };
+/** `over` is 0-based; `chase` is the second innings. */
+type Ctx = {
+  batter: string; bowler: string; fielder: string | null; out: string; spin: boolean; ball: Ball; runs?: number; wicket: Wicket | null; u: number;
+  ground?: GroundId | null; over?: number; chase?: boolean;
+};
 
 const DOT = ["No run, straight to the fielder.", "{b} defends.", "{b} can’t get it away.", "Back of a length, no run.", "Full, and {b} digs it out.", "{b} misses.", "Driven hard, but straight to cover.", "Good length, {b} stays in the crease.", "{b} looks for a single, sent back.", "Punched to mid-off. No run.", "Tucked to square leg, they stay put.", "Dot ball. {w} on the money."];
 const DOT_PACE = ["Quick, and past the outside edge.", "Short ball, {b} lets it go.", "Yorker from {w}, kept out.", "Slower ball, {b} is early on the shot.", "Bouncer, {b} ducks under it.", "Swings back in, {b} gets bat on it just in time."];
@@ -52,7 +56,31 @@ function template({ ball, runs = 1, wicket, spin, u, bowler, fielder }: Ctx, beh
   }
 }
 
+/** Now and then, a line about the ground. Null when there's nothing to say. */
+function local({ ground, ball, wicket, spin, over = 0, chase = false, fielder, bowler, u }: Ctx, behind: boolean): string | null {
+  // A different slice of the same number, so the usual line choice isn't skewed.
+  if (!ground || (u * 97) % 1 > 0.3) return null;
+  const caughtDeep = wicket?.kind === "caught" && !behind && fielder !== bowler;
+  switch (ground) {
+    case "belter":
+      return ball === "6" ? pick(["Short boundary, and {b} clears it easily.", "Another one into the crowd. This pitch is a belter."], u) : null;
+    case "big":
+      if (caughtDeep) return "Would’ve been six anywhere else. {f} takes it in the deep.";
+      return ball === "2" ? "Long boundaries here, so they come back for two." : null;
+    case "dust":
+      if (spin && (wicket?.kind === "bowled" || wicket?.kind === "lbw")) return wicket.kind === "bowled" ? "It grips and turns, and {o} is bowled." : "Skids on off the dry pitch. {o} is lbw.";
+      return spin && ball === "." ? "That one turned square." : null;
+    case "green":
+      if (!spin && over < 6 && wicket && wicket.kind !== "run out") return wicket.kind === "caught" ? "Nips off the seam, and {f} takes the catch." : "Moves off the seam. {o} has to go.";
+      return !spin && over < 6 && ball === "." ? "Seams away, past the edge." : null;
+    case "dew":
+      if (!chase || over < 6) return null;
+      if (spin && ball === "wd") return "The ball’s wet, and {w} can’t grip it. Wide.";
+      return spin && ball === "4" ? "The wet ball skids on, and {b} finds the rope." : null;
+  }
+}
+
 /** One line of commentary. `behind` marks a catch by the wicketkeeper. */
 export function describe(c: Ctx, behind = false): string {
-  return template(c, behind).replaceAll("{b}", c.batter).replaceAll("{w}", c.bowler).replaceAll("{f}", c.fielder ?? "").replaceAll("{o}", c.out);
+  return (local(c, behind) ?? template(c, behind)).replaceAll("{b}", c.batter).replaceAll("{w}", c.bowler).replaceAll("{f}", c.fielder ?? "").replaceAll("{o}", c.out);
 }

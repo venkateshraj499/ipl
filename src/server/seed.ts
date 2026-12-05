@@ -16,7 +16,7 @@ export async function seed(sql: Sql): Promise<{ players: number; reigns: number 
     const [any] = await tx`select 1 from reigns limit 1`;
     if (any) return { players: rows.length, reigns: 0 };
     const l = autoLineup(ARJUN.xi);
-    await tx`insert into reigns (id, name, team_name, batting, overs, strength, started_at) values (${ARJUN.id}, ${ARJUN.name}, ${ARJUN.teamName}, ${l.order}, ${l.overs}, ${ARJUN.strength}, now())`;
+    await tx`insert into reigns (id, name, team_name, batting, overs, strength, started_at, ground) values (${ARJUN.id}, ${ARJUN.name}, ${ARJUN.teamName}, ${l.order}, ${l.overs}, ${ARJUN.strength}, now(), ${ARJUN.ground})`;
     return { players: rows.length, reigns: 1 };
   });
 }

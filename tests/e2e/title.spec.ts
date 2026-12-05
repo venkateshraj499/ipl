@@ -54,7 +54,7 @@ test("losing shows the defence and blocks the same XI until 3 players change", a
   await skipToResult(page);
   await page.getByRole("link", { name: "See the result" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Crown defended" })).toBeVisible();
-  await expect(page.getByText("title defence number 9 for Arjun")).toBeVisible();
+  await expect(page.getByText(/Arjun defended the Batting Belter: that’s title defence number 9/)).toBeVisible();
   const why = page.getByRole("region", { name: "Why you lost" });
   await expect(why.getByText(/against this one/)).toBeVisible({ timeout: 20_000 });
   await expect(why.getByRole("row", { name: /^Top order/ })).toBeHidden();

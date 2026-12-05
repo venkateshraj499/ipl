@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { catalogue } from "@/lib/players";
 import { TITLE_RULES } from "@/lib/rules/title";
-import type { Decision, HomeState, Match, PracticeTeam, Profile, Reign } from "@/lib/types";
+import type { BuildState, Decision, HomeState, Match, PracticeTeam, Profile, Reign } from "@/lib/types";
+import { rng } from "@/lib/match/rng";
+import { fillXI } from "@/lib/rules/team";
+import { ARJUN } from "@/lib/starters";
 import { attempts, browser, endShield, force, pool, reset, result, start, toss, xiFor } from "./setup";
 
 const sql = pool();
@@ -15,6 +18,8 @@ beforeEach(async () => {
 afterAll(() => sql.end());
 
 const asShipped = { ...TITLE_RULES };
+// Most tests hand the crown on and challenge again straight away, so the new champion's setup time is off unless a test turns it on.
+beforeEach(() => void (TITLE_RULES.setupMinutes = 0));
 afterEach(() => void Object.assign(TITLE_RULES, asShipped));
 const limit = () => void (TITLE_RULES.limitAttempts = true);
 
@@ -477,6 +482,74 @@ describe("the crown", () => {
   });
 });
 
+describe("grounds", () => {
+  const defend = (b: { call: <T>(m: string, ...a: unknown[]) => Promise<T> }, d: Record<string, unknown>) => b.call("setDefence", { xi: null, lineup: null, lock: false, ...d });
+
+  it("starts Arjun on the Batting Belter and plays every title match there", async () => {
+    const b = await browser(sql, "Asha");
+    expect((await home(b)).champion).toMatchObject({ ground: "belter", setupUntil: null, wonOn: null });
+    expect((await b.call<BuildState>("getBuild", null)).ground).toBe("belter");
+    const id = await start(b);
+    expect((await b.call<Match>("getMatch", id)).ground).toBe("belter");
+  });
+
+  it("gives a new champion time to choose another ground, and nobody can challenge until they lock it in", async () => {
+    TITLE_RULES.setupMinutes = 10;
+    const a = await browser(sql, "Asha");
+    await result(sql, a, "challenger");
+    const b = await browser(sql, "Bina");
+    const h = await home(b);
+    expect(h.champion).toMatchObject({ name: "Asha", wonOn: "belter" });
+    expect(h.champion.ground).not.toBe("belter");
+    expect(h.champion.setupUntil! - h.now).toBeGreaterThan(9 * 60_000);
+    await expect(start(b)).rejects.toEqual(code("setup"));
+    await expect(defend(a, { ground: "belter" })).rejects.toEqual(code("badRequest"));
+    await expect(defend(b, { ground: "dust" })).rejects.toEqual(code("notFound"));
+    await defend(a, { ground: "dust" });
+    expect((await home(b)).champion).toMatchObject({ ground: "dust", setupUntil: expect.any(Number) });
+    await expect(start(b)).rejects.toEqual(code("setup"));
+    await defend(a, { ground: "dust", lock: true });
+    expect((await home(b)).champion).toMatchObject({ ground: "dust", setupUntil: null });
+    const id = await start(b);
+    expect((await b.call<Match>("getMatch", id)).ground).toBe("dust");
+    await expect(defend(a, { ground: "green" })).rejects.toEqual(code("tooLate"));
+    const { reigns } = await b.call<{ reigns: Reign[] }>("getReigns");
+    expect(reigns.map((r) => r.ground)).toEqual(["dust", "belter"]);
+  });
+
+  it("lets the new champion defend with a new XI under the usual rules", async () => {
+    TITLE_RULES.setupMinutes = 10;
+    const a = await browser(sql, "Asha");
+    const won = await result(sql, a, "challenger");
+    const winning = (await a.call<Match>("getMatch", won)).challenger.order;
+    const build = await a.call<BuildState>("getBuild", "defend");
+    expect(build).toMatchObject({ opponent: { id: "defend", xi: [] }, lostXIs: [] });
+    expect([...build.draft].sort()).toEqual([...winning].sort());
+    await expect((await browser(sql, "Bina")).call("getBuild", "defend")).rejects.toEqual(code("notFound"));
+    // Arjun's players are free to pick now.
+    const fresh = fillXI(ARJUN.xi.slice(0, 3), catalogue, { locked: new Set(), lostXIs: [] }, rng(9))!.map((p) => p.id);
+    await expect(defend(a, { ground: "big", xi: fresh.slice(0, 10), lock: true })).rejects.toEqual(code("illegalTeam"));
+    await defend(a, { ground: "big", xi: fresh, lock: true });
+    expect((await home(a)).champion.xi.map((p) => p.id).sort()).toEqual([...fresh].sort());
+    await expect(a.call("getBuild", "defend")).rejects.toEqual(code("tooLate"));
+  });
+
+  it("keeps the winning XI on the ground that suits it if time runs out", async () => {
+    TITLE_RULES.setupMinutes = 10;
+    const a = await browser(sql, "Asha");
+    const won = await result(sql, a, "challenger");
+    await home(a);
+    await sql`update reigns set setup_until = clock_timestamp() - interval '1 second' where ended_at is null`;
+    const b = await browser(sql, "Bina");
+    const h = await home(b);
+    expect(h.champion.setupUntil).toBeNull();
+    expect(h.champion.xi.map((p) => p.id)).toEqual((await a.call<Match>("getMatch", won)).challenger.order);
+    await expect(defend(a, { ground: "dew", lock: true })).rejects.toEqual(code("tooLate"));
+    const id = await start(b);
+    expect((await b.call<Match>("getMatch", id)).ground).toBe(h.champion.ground);
+  });
+});
+
 describe("starting again", () => {
   const fresh = readFileSync("supabase/start-fresh.sql", "utf8").replaceAll("game.", "game_test.").replace(/update public\.live.*\n/, "").replace(/^(begin|commit);$/gm, "");
   it("leaves Arjun as the only champion, and refuses to delete matches nobody agreed to lose", async () => {
@@ -505,6 +578,7 @@ describe("requests", () => {
       ["decide", id, null], ["decide", id, "x"], ["decide", id, { key: 1, intent: "attack" }], ["decide", id, { key: "0:0", intent: "win" }], ["decide", id, { key: "0:0", bowler: {}, plan: null }],
       ["setEveryBowler", id, "yes"], ["saveDraft", [], { order: ["a", "a"], overs: [] }], ["saveDraft", [], 7], ["rename", ""], ["rename", { name: "x" }], ["getBuild", 3], ["signIn", "Again", [], null],
       ["setTeamName", "x"], ["setTeamName", {}], ["startMatch", "full", [], { order: [], overs: [], keeper: 5 }],
+      ["setDefence", null], ["setDefence", { ground: "moon", xi: null, lineup: null, lock: true }], ["setDefence", { ground: "dust", xi: null, lineup: null, lock: "yes" }], ["setDefence", { ground: "dust", xi: [1], lineup: null, lock: true }],
     ];
     for (const [method, ...args] of calls) await expect(b.call(method as string, ...args), JSON.stringify([method, ...args])).rejects.toEqual(code("badRequest"));
     expect((await sql`select id from matches`)).toEqual([{ id }]);

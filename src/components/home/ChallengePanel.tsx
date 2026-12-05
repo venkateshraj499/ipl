@@ -8,6 +8,7 @@ type Props = {
   data: HomeState;
   onSignIn: () => void;
   onShieldEnd: () => void;
+  onSetupEnd: () => void;
   onAttemptReady: () => void;
   onAd: () => void;
   adBusy: boolean;
@@ -25,8 +26,23 @@ function Clock({ text, label, endsAt, onEnd }: { text: string; label: string; en
 type BlockedProps = Omit<Props, "onSignIn">;
 
 /** Why the crown can't be challenged right now, with what to do instead. Null when it can. */
-export function ChallengeBlocked({ data, onShieldEnd, onAttemptReady, onAd, adBusy }: BlockedProps) {
+export function ChallengeBlocked({ data, onShieldEnd, onSetupEnd, onAttemptReady, onAd, adBusy }: BlockedProps) {
   const { champion: c, attempts: a, viewerIsChampion } = data;
+
+  if (c.setupUntil) {
+    return (
+      <div className="flex flex-col gap-3">
+        <Clock
+          key={c.setupUntil}
+          text={viewerIsChampion ? "Lock in your ground within" : "Groundstaff preparing. Challenges open in"}
+          label="Setup time left"
+          endsAt={c.setupUntil}
+          onEnd={onSetupEnd}
+        />
+        {viewerIsChampion ? <ButtonLink href="/defend" full>Prepare your ground</ButtonLink> : <ButtonLink href="/practice" full>Practise while you wait</ButtonLink>}
+      </div>
+    );
+  }
 
   if (viewerIsChampion || c.protectedUntil) {
     return (
@@ -69,7 +85,7 @@ export function ChallengePanel({ onSignIn, ...props }: Props) {
       </div>
     );
   }
-  if (viewerIsChampion || c.protectedUntil || a.left === 0) return <ChallengeBlocked {...props} />;
+  if (viewerIsChampion || c.protectedUntil || c.setupUntil || a.left === 0) return <ChallengeBlocked {...props} />;
   return (
     <div className="flex flex-col gap-3">
       {viewer ? <ButtonLink href="/build" full>Challenge for the crown</ButtonLink> : <Button full onClick={onSignIn}>Challenge for the crown</Button>}

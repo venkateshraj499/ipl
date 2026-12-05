@@ -57,12 +57,14 @@ function Row({ side }: { side: Side }) {
   );
 }
 
-export function Scoreboard({ sides, status }: { sides: [Side, Side]; status: string }) {
+/** `ground` is a line such as "At the Dust Bowl · Par 164". */
+export function Scoreboard({ sides, status, ground }: { sides: [Side, Side]; status: string; ground?: string }) {
   return (
     <section aria-label="Score" className="overflow-hidden rounded-md bg-board">
       <Row side={sides[0]} />
       <div className="border-t border-rule"><Row side={sides[1]} /></div>
       <p className="border-t border-rule px-4 py-3 font-display text-xl font-medium">{status}</p>
+      {ground && <p className="border-t border-rule px-4 py-2 text-sm text-muted">{ground}</p>}
     </section>
   );
 }

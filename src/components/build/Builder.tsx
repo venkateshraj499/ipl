@@ -14,7 +14,10 @@ import { useBuild, useGame } from "@/lib/api/GameProvider";
 import { withVs } from "@/lib/routes";
 import { BANDS, bandOf, MARQUEE } from "@/lib/tiers";
 import { availability, changesNeeded, fillXI, RULES, tally, teamIssues, type RuleContext } from "@/lib/rules/team";
-import type { BuildState, HomeState, Player } from "@/lib/types";
+import { PitchIcon } from "@/components/game/Ground";
+import { helps } from "@/lib/match/fit";
+import { groundOf } from "@/lib/match/grounds";
+import { type BuildState, DEFEND, type HomeState, type Player } from "@/lib/types";
 import { FilterFields, selectClass } from "./FilterFields";
 import { activeCount, applyFilters, NO_FILTERS, type Filters } from "./filters";
 import { PlayerDetails } from "./PlayerDetails";
@@ -33,12 +36,15 @@ export function Builder({ vs }: { vs: string | null }) {
   }
   if (home.status === "loading" || build.status === "loading") return <LoadingRows label="Loading players" rows={6} />;
   if (vs === null && home.data.activeMatch) return <OpenMatch id={home.data.activeMatch} />;
-  if (vs === null && home.data.viewerIsChampion) {
+  const setup = home.data.viewerIsChampion && home.data.champion.setupUntil !== null;
+  if ((vs === null && home.data.viewerIsChampion) || (vs === DEFEND && !setup)) {
     return (
       <div className="flex flex-col items-start gap-5 py-16">
-        <h1 className="text-5xl">You hold the crown</h1>
-        <p className="max-w-prose text-muted">Your winning XI defends the title as it is. You can build a new one to challenge with if you lose it.</p>
-        <ButtonLink href="/" variant="secondary">Back to Home</ButtonLink>
+        <h1 className="text-5xl">{home.data.viewerIsChampion ? "You hold the crown" : "Only the champion builds a defence"}</h1>
+        <p className="max-w-prose text-muted">
+          {setup ? "Choose your ground and the XI you defend with before your setup time runs out." : home.data.viewerIsChampion ? "Your XI defends the title as it is. You can build a new one to challenge with if you lose it." : "Win the crown and you’ll choose the XI to defend it with."}
+        </p>
+        {setup ? <ButtonLink href="/defend">Prepare your ground</ButtonLink> : <ButtonLink href="/" variant="secondary">Back to Home</ButtonLink>}
       </div>
     );
   }
@@ -75,7 +81,9 @@ function BuilderReady({ home, build, vs }: { home: HomeState; build: BuildState;
   const issues = teamIssues(xi, ctx);
   const taken = xi.filter((p) => ctx.locked.has(p.id));
   const toChange = changesNeeded(ids, build.lostXIs);
-  const shown = useMemo(() => applyFilters(build.players, filters, (p) => availability(p, xi, ctx).state === "open"), [build.players, filters, xi, ctx]);
+  const ground = build.ground ? groundOf(build.ground) : null;
+  const defending = vs === DEFEND;
+  const shown = useMemo(() => applyFilters(build.players, filters, (p) => availability(p, xi, ctx).state === "open", build.ground), [build.players, filters, xi, ctx, build.ground]);
 
   function save(next: string[]) {
     setIds(next);
@@ -129,7 +137,10 @@ function BuilderReady({ home, build, vs }: { home: HomeState; build: BuildState;
 
   const card = (p: Player, marquee: boolean, grouped: boolean) => (
     <li key={p.id} className={marquee ? "last:odd:col-span-2" : undefined}>
-      <PlayerCard player={p} marquee={marquee} grouped={grouped} opponent={vs === null ? "the champion" : opponent.name} availability={availability(p, xi, ctx)} onToggle={() => toggle(p)} onOpen={() => setOpen(p)} />
+      <PlayerCard
+        player={p} marquee={marquee} grouped={grouped} opponent={vs === null ? "the champion" : opponent.name} availability={availability(p, xi, ctx)} onToggle={() => toggle(p)} onOpen={() => setOpen(p)}
+        suits={ground && helps(p, ground.id) ? ground.name : null}
+      />
     </li>
   );
   // Price order is split into bands, so the big names stand apart. Any other order is one plain list.
@@ -164,11 +175,23 @@ function BuilderReady({ home, build, vs }: { home: HomeState; build: BuildState;
   return (
     <div className="pb-40 lg:pb-8">
       <div className="flex flex-col gap-x-6 gap-y-1 pb-4 pt-5 lg:flex-row lg:items-baseline">
-        <h1 className="text-4xl lg:text-5xl">Build your XI</h1>
+        <h1 className="text-4xl lg:text-5xl">{defending ? "Build your defending XI" : "Build your XI"}</h1>
         <p className="text-muted">
-          {vs === null ? `Pick 11 players to beat ${opponent.name}’s team. Everyone gets the same ₹${RULES.budget}cr.` : `Practise against ${opponent.teamName}. It’s free, and the crown isn’t at stake.`}
+          {defending
+            ? `The same ₹${RULES.budget}cr and rules, and nobody is off limits.`
+            : vs === null
+              ? `Pick 11 players to beat ${opponent.name}’s team. Everyone gets the same ₹${RULES.budget}cr.`
+              : `Practise against ${opponent.teamName}. It’s free, and the crown isn’t at stake.`}
         </p>
       </div>
+      {ground && (
+        <p className="mb-4 flex items-start gap-2 rounded-md border border-rule bg-board p-3">
+          <PitchIcon className="mt-1 size-4 shrink-0 text-muted" />
+          <span>
+            <strong className="font-semibold">{defending ? `You defend at the ${ground.name}.` : vs === null ? `${possessive(opponent.name)} ground: the ${ground.name}.` : `Practice starts at the ${ground.name}.`}</strong> {ground.about} It helps {ground.helps}.
+          </span>
+        </p>
+      )}
 
       {taken.length > 0 && (
         <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-crown bg-board p-4">
@@ -210,6 +233,7 @@ function BuilderReady({ home, build, vs }: { home: HomeState; build: BuildState;
             </div>
             <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:px-1" role="group" aria-label="Role">
               {ROLES.map(([r, name]) => <Chip key={r} label={name} selected={filters.role === r} onClick={() => change({ ...filters, role: r })} />)}
+              {ground && <Chip label={`Suits the ${ground.name}`} selected={filters.suits} onClick={() => change({ ...filters, suits: !filters.suits })} />}
             </div>
             <div className="flex items-center justify-between gap-3">
               <h2 id="players" className="text-xl"><span aria-live="polite">{shown.length} {shown.length === 1 ? "player" : "players"}</span></h2>

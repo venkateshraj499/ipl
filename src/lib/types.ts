@@ -1,3 +1,6 @@
+import type { GroundId } from "@/lib/match/grounds";
+
+export type { GroundId };
 export type Role = "BAT" | "WK" | "AR" | "BOWL";
 
 /** "." dot, "W" wicket, "wd" wide, "nb" no-ball (with runs hit off it), "b"/"lb" byes, or runs. */
@@ -38,8 +41,13 @@ export type Player = PlayerSummary & {
   weaknesses: string[];
 };
 
-/** The team you are building against. `id` is null for the current champion, otherwise a practice opponent. Without a `lineup` they auto-arrange. */
-export type Opponent = { id: string | null; name: string; teamName: string; xi: Player[]; lineup?: Lineup };
+/**
+ * The team you are building against. `id` is null for the current champion, otherwise a practice opponent, or DEFEND while a new champion picks the XI they'll defend with (`xi` is then empty).
+ * Without a `lineup` they auto-arrange. `ground` is where they play: the title ground, or a past champion's.
+ */
+export type Opponent = { id: string | null; name: string; teamName: string; xi: Player[]; lineup?: Lineup; ground?: GroundId | null };
+/** The `vs` a new champion builds their defending XI under. */
+export const DEFEND = "defend";
 
 export type BuildState = {
   players: Player[];
@@ -48,6 +56,8 @@ export type BuildState = {
   /** XIs this user lost title matches with, newest first. Empty for practice. */
   lostXIs: string[][];
   lineup: Lineup | null;
+  /** Where the match will be played: the title ground, or for practice the one it starts on. Null is neutral. */
+  ground: GroundId | null;
 };
 
 /** How an XI plays: batting order (11 ids), who bowls each over (20 ids), and who keeps wicket (null: the specialist, see `defaultKeeper`). */
@@ -113,6 +123,8 @@ export type Match = {
   startedAt: number;
   /** Practice opponent's id, or null for a title match. */
   opponent: string | null;
+  /** Null: a neutral ground, for matches from before grounds. */
+  ground: GroundId | null;
   stage: "call" | "choose" | "play";
   toss: { call: Coin | null; face: Coin | null; winner: Side | null; choice: "bat" | "bowl" | null };
   everyBowler: boolean;
@@ -170,6 +182,7 @@ export type Reign = {
   strength: number;
   /** 2 for this person's second reign. */
   reignNo: number;
+  ground: GroundId | null;
 };
 export type PracticeTeam = Opponent & { id: string; level: "Easy" | "Medium" | "Hard"; defences: number | null };
 
@@ -199,6 +212,12 @@ export type Champion = {
   since: number;
   /** Epoch ms while the new-champion shield is up, otherwise null. */
   protectedUntil: number | null;
+  /** Where they defend. Null only before grounds. */
+  ground: GroundId | null;
+  /** Epoch ms while the champion is still choosing their ground and XI: nobody can challenge until then. */
+  setupUntil: number | null;
+  /** The ground they won the crown on, which they can't defend on. */
+  wonOn: GroundId | null;
 };
 
 export type Challenge = {
