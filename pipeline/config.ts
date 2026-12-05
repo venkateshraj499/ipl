@@ -7,7 +7,7 @@ export const CONFIG = {
   /** How the game ability is made up. career = runs added above a replacement player over a whole career; volume = balls played, whatever the rate. */
   weights: { skill: 0.4, career: 0.25, volume: 0.15, consistency: 0.1, peak: 0.1 },
   /** Balls of evidence needed before a phase speciality is half-believed. Measured by split-half reliability. */
-  phaseShrink: { bat: [4300, 2400, 470], bowl: [3400, 8500, 1500] },
+  phaseShrink: { bat: [4300, 2400, 900], bowl: [3400, 8500, 1500] },
   /** Same for an individual's record against a bowling type (bat) or batting hand (bowl). */
   matchupShrink: { bat: 2400, bowl: 1500 },
   /** Adds back a share of each player's whole rating (length of career included), so better players stand out more. With sampling luck removed, real

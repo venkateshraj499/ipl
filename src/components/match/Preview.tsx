@@ -12,7 +12,8 @@ import { GameError } from "@/lib/api/GameApi";
 import { useBuild, useGame } from "@/lib/api/GameProvider";
 import { possessive, shortNames } from "@/lib/names";
 import { withVs } from "@/lib/routes";
-import { autoLineup, oversBowled, reconcile } from "@/lib/rules/lineup";
+import { onPaper } from "@/lib/match/review";
+import { autoLineup, keeperOf, oversBowled, reconcile } from "@/lib/rules/lineup";
 import type { HomeState, Lineup, MatchMode, Opponent, Player } from "@/lib/types";
 
 const MODES: { mode: MatchMode; name: string; text: string }[] = [
@@ -43,6 +44,34 @@ function Attack({ overs, names, side, label }: { overs: string[]; names: Map<str
   );
 }
 
+/** Each part of both XIs side by side, so a gap shows before the match. */
+function OnPaper({ theirs, mine, squad, them }: { theirs: Lineup; mine: Lineup; squad: Map<string, Player>; them: string }) {
+  const a = onPaper(theirs, squad), b = onPaper(mine, squad);
+  return (
+    <div className="rounded-md bg-board px-3 pb-2">
+      <table className="w-full text-sm">
+        <caption className="py-2 text-left font-display text-xl font-semibold text-chalk">On paper</caption>
+        <thead>
+          <tr className="text-muted"><th scope="col" className="py-1 text-left font-normal">Average rating</th><th scope="col" className="w-16 py-1 text-right font-normal">{them}</th><th scope="col" className="w-16 py-1 text-right font-normal">You</th></tr>
+        </thead>
+        <tbody>
+          {a.map((x, i) => {
+            const y = b[i]!.rating;
+            return (
+              <tr key={x.id} className="border-t border-rule">
+                <th scope="row" className="py-1.5 text-left font-medium">{x.name}</th>
+                <td className={`py-1.5 text-right ${x.rating > y ? "font-semibold text-chalk" : "text-muted"}`}>{x.rating}</td>
+                <td className={`py-1.5 text-right ${y > x.rating ? "font-semibold text-chalk" : "text-muted"}`}>{y}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="pt-1 text-xs text-muted">The higher number is in bold. Ratings shape a match but don’t decide it.</p>
+    </div>
+  );
+}
+
 type Ready = { vs: string | null; home: HomeState; opponent: Opponent; xi: Player[]; lineup: Lineup };
 
 function PreviewReady({ vs, home, opponent, xi, lineup }: Ready) {
@@ -58,6 +87,9 @@ function PreviewReady({ vs, home, opponent, xi, lineup }: Ready) {
   const theirs = useMemo(() => opponent.lineup ?? autoLineup(opponent.xi), [opponent]);
   const names = useMemo(() => shortNames([...opponent.xi, ...xi]), [opponent.xi, xi]);
   const nameOf = new Map([...opponent.xi, ...xi].map((p) => [p.id, p.name]));
+  const squad = useMemo(() => new Map([...opponent.xi, ...xi].map((p) => [p.id, p])), [opponent.xi, xi]);
+  const keepers = [keeperOf(opponent.xi, theirs), keeperOf(xi, lineup)];
+  const dagger = (id: string, k: string | null) => id === k && <><span aria-hidden> †</span><span className="sr-only">, wicketkeeper</span></>;
   const blocked = title && (home.viewerIsChampion || home.champion.protectedUntil !== null || home.attempts.left === 0);
   const onTimer = useCallback(() => refresh(), [refresh]);
 
@@ -98,17 +130,19 @@ function PreviewReady({ vs, home, opponent, xi, lineup }: Ready) {
             <ol>
               {theirs.order.map((id, i) => (
                 <li key={id} className="grid min-h-10 grid-cols-[1fr_2.25rem_1fr] items-center border-t border-rule px-3 py-1.5">
-                  <span className="font-medium leading-tight"><span className="sr-only">{opponent.name}: </span>{nameOf.get(id)}</span>
+                  <span className="font-medium leading-tight"><span className="sr-only">{opponent.name}: </span>{nameOf.get(id)}{dagger(id, keepers[0]!)}</span>
                   <span aria-hidden className="text-center font-display text-lg text-muted">{i + 1}</span>
-                  <span className="text-right font-medium leading-tight"><span className="sr-only">{me}: </span>{nameOf.get(lineup.order[i]!)}</span>
+                  <span className="text-right font-medium leading-tight"><span className="sr-only">{me}: </span>{nameOf.get(lineup.order[i]!)}{dagger(lineup.order[i]!, keepers[1]!)}</span>
                 </li>
               ))}
             </ol>
+            <p className="border-t border-rule px-3 py-2 text-sm text-muted">† Wicketkeeper</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Attack overs={theirs.overs} names={names} side="champion" label={`${possessive(opponent.name)} bowling`} />
             <Attack overs={lineup.overs} names={names} side="challenger" label="Your bowling" />
           </div>
+          <OnPaper theirs={theirs} mine={lineup} squad={squad} them={opponent.name} />
         </section>
 
         <section aria-label="Start the match" className="flex flex-col gap-4">

@@ -46,7 +46,7 @@ export function view(m: StoredMatch, log = logOf(m)): Match {
       call: m.call, face: m.call === null ? null : m.face, winner: m.tossWinner,
       choice: m.battingFirst === null ? null : m.battingFirst === m.tossWinner ? "bat" : "bowl",
     },
-    everyBowler: m.everyBowler, log, settlesAt: settlesAt(m), outcome: m.outcome, shieldUntil: m.shieldUntil, defencesBefore: m.defencesBefore,
+    everyBowler: m.everyBowler, log, settlesAt: settlesAt(m), outcome: m.outcome, shieldUntil: m.shieldUntil, defencesBefore: m.defencesBefore, mine: true,
   };
 }
 

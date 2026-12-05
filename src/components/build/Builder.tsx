@@ -166,7 +166,7 @@ function BuilderReady({ home, build, vs }: { home: HomeState; build: BuildState;
       <div className="flex flex-col gap-x-6 gap-y-1 pb-4 pt-5 lg:flex-row lg:items-baseline">
         <h1 className="text-4xl lg:text-5xl">Build your XI</h1>
         <p className="text-muted">
-          {vs === null ? `Pick 11 players to beat ${opponent.name}’s team. Everyone gets the same ₹${RULES.budget}cr.` : `Practice against ${opponent.teamName}. It’s free, and the crown isn’t at stake.`}
+          {vs === null ? `Pick 11 players to beat ${opponent.name}’s team. Everyone gets the same ₹${RULES.budget}cr.` : `Practise against ${opponent.teamName}. It’s free, and the crown isn’t at stake.`}
         </p>
       </div>
 
@@ -262,10 +262,11 @@ function BuilderReady({ home, build, vs }: { home: HomeState; build: BuildState;
         {!showIssues && message}
         {issueList}
         <div className="flex gap-2">
-          <Sheet open={xiSheet} onOpenChange={setXiSheet} trigger={<Button variant="secondary" className="flex-1">View XI ({t.count})</Button>} title="Your XI" description={`₹${t.left.toFixed(1)}cr left`}>
+          <Sheet open={xiSheet} onOpenChange={setXiSheet} trigger={<Button variant="secondary" compact className="flex-1">View XI ({t.count})</Button>} title="Your XI" description={`₹${t.left.toFixed(1)}cr left`}>
             <div className="flex flex-col gap-3"><div className="paper rounded-md">{panel}</div>{tools}</div>
           </Sheet>
-          <Button variant={ready ? "primary" : "secondary"} className="flex-1" onClick={proceed}>Continue</Button>
+          {t.count < RULES.size && taken.length === 0 && <Button variant="secondary" compact className="flex-1" onClick={fill}>{t.count ? "Fill the rest" : "Pick for me"}</Button>}
+          <Button variant={ready ? "primary" : "secondary"} compact className="flex-1" onClick={proceed}>Continue</Button>
         </div>
       </div>
 

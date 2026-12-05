@@ -6,11 +6,11 @@ import { Crown } from "@/components/game/Crown";
 import { Scoreboard, type Side as BoardSide } from "@/components/game/Scoreboard";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
-import { LoadError, LoadingRows } from "@/components/ui/States";
+import { LoadError, LoadingRows, Notice } from "@/components/ui/States";
 import { Countdown } from "@/components/ui/Timer";
 import type { GameApi } from "@/lib/api/GameApi";
 import { useGame, useLoad } from "@/lib/api/GameProvider";
-import { howOut, scorecard, scoreText } from "@/lib/match/summary";
+import { heroLine, howOut, scoreText } from "@/lib/match/summary";
 import { resultText, shownInnings, statusText, tossText } from "@/lib/match/view";
 import { shortNames } from "@/lib/names";
 import { useSettings } from "@/lib/settings";
@@ -30,6 +30,7 @@ export function MatchScreen({ id }: { id: string }) {
   const { state, reload } = useLoad<Match>(fetch, false);
   if (state.status === "error") return <LoadError title="The match didn’t load" onRetry={reload} error={state.error} />;
   if (state.status === "loading") return <LoadingRows label="Loading the match" rows={4} />;
+  if (!state.data.mine) return <Notice title="This match is over" action={<ButtonLink href={`/result/${id}`}>See the result</ButtonLink>}>It was someone else’s title match. The result and scorecard are on its result page.</Notice>;
   return <MatchReady key={state.data.id} initial={state.data} />;
 }
 
@@ -200,15 +201,12 @@ function Finished({ match, onConfirm, onReplay }: { match: Match; onConfirm: () 
   const waiting = match.outcome === null && won && title;
   const star = match.log!.result!.playerOfMatch;
   const p = match.players.find((x) => x.id === star)!;
-  const lines = match.log!.innings.filter((i) => !i.superOver).map((i) => scorecard(i.balls, match[i.batting].order));
-  const bat = lines.flatMap((c) => c.batting).find((b) => b.id === star);
-  const bowl = lines.flatMap((c) => c.bowling).find((b) => b.id === star);
   const { api } = useGame();
   // Starts the summary now, so it's ready by the time the result page opens.
   useEffect(() => {
     api.getReview(match.id).catch(() => {});
   }, [api, match.id]);
-  const doing = [bat && bat.balls > 0 ? `${bat.runs} (${bat.balls})` : null, bowl ? `${bowl.wickets}/${bowl.runs}` : null].filter(Boolean).join(" and ");
+  const doing = heroLine(match.log!.innings, (i) => match[i.batting].order, star);
   return (
     <section aria-label="Result" className="moment-in flex flex-col gap-4 rounded-md bg-board p-4">
       <div>

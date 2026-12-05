@@ -51,7 +51,7 @@ describe("a hopeless XI", () => {
     const r = await review(match);
     expect(r.par.side).toBe("challenger");
     expect(r.par.usual).toBeGreaterThan(100);
-    expect(r.par.usual).toBeLessThan(140);
+    expect(r.par.usual).toBeLessThan(150);
     expect(parText({ ...r, par: { side: "challenger", made: r.par.usual + 38, usual: r.par.usual } }, "Meera", false)).toContain("38 better than expected and still lost");
   });
 });

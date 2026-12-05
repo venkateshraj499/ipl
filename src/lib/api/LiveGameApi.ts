@@ -222,6 +222,10 @@ export class LiveGameApi implements GameApi {
     this.viewer = displayName;
     this.notify();
   }
+  async setTeamName(teamName: string | null) {
+    await rpc("setTeamName", teamName);
+    this.notify();
+  }
   async signOut() {
     await this.saved();
     await rpc("signOut");

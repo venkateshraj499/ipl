@@ -125,6 +125,19 @@ export function rate(d: Disc, source: Record<string, Innings[]>, pool: string[],
   const zAll = scale(core.map(comp));
   const ms = mean(core.map(est)), ss = sd(core.map(est));
 
+  // A phase is judged against players in the same job. An opener still in at the death is set, and a spinner is only
+  // given a death over when it suits, so both look better there than they are. Batters are grouped by where they bat, bowlers by pace or spin.
+  const group = (id: string) => (d === "bat" ? [2.5, 4.5, 6.5].findIndex((x) => meanPos(id) <= x) + 1 || 4 : attrs[id]?.style?.kind === "spin" ? 1 : 0);
+  const usual = new Map<number, number[]>();
+  for (const g of new Set(core.map(group))) {
+    const ids = core.filter((i) => group(i) === g);
+    usual.set(g, PH.map((p) => {
+      let gap = 0, n = 0;
+      for (const i of ids) { const a = aggs.get(i)!, t = a.ph[p]!; if (t.n) { gap += t.value - (a.all.value / a.all.n) * t.n; n += t.n; } }
+      return n ? gap / n : 0;
+    }));
+  }
+
   const out: Record<string, Rated> = {};
   for (const id of pool) {
     const a = aggs.get(id) ?? aggregate(d, []);
@@ -133,7 +146,8 @@ export function rate(d: Disc, source: Record<string, Innings[]>, pool: string[],
     const show = (v: number) => Math.round(fixed ? fixed.l.rating(v) : clamp(62 + 10.5 * v, 20, 99));
     const ability = ms + ss * z;
     const rawRate = a.all.n ? a.all.value / a.all.n : 0;
-    const dev = PH.map((p) => { const t = a.ph[p]!; return t.n ? (t.n / (t.n + C.phaseShrink[d][p]!)) * (t.value / t.n - rawRate) : 0; });
+    const norm = usual.get(group(id)) ?? PH.map(() => 0);
+    const dev = PH.map((p) => { const t = a.ph[p]!; return t.n ? (t.n / (t.n + C.phaseShrink[d][p]!)) * (t.value / t.n - rawRate - norm[p]!) : 0; });
     // Keep the phase profile centred on the overall ability.
     const c = a.all.n ? sum(PH.map((p) => dev[p]! * a.ph[p]!.n)) / a.all.n : 0;
     const phase = PH.map((p) => ability + dev[p]! - c);
@@ -154,6 +168,7 @@ export function rate(d: Disc, source: Record<string, Innings[]>, pool: string[],
       ability, z, rating: show(z), phase, phaseRating: phase.map((v) => show((v - ms) / ss)), run, wkt,
     };
   }
+  if (fixed) for (const [g, n] of usual) console.log(`${d} group ${g}: usual phase gap per ball ${n.map((x) => x.toFixed(3)).join(" ")}`);
   return { out, k: f.k, repl, ms, ss, est, core, aggs };
 }
 

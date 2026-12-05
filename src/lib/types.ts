@@ -31,6 +31,8 @@ export type Player = PlayerSummary & {
     matches: number; from: number; to: number; seasons: number;
     runs: number; balls: number; average: number | null; strikeRate: number | null;
     wickets: number; overs: number; economy: number | null; bowlingAverage: number | null; awards: number;
+    /** IPL stumpings: only wicketkeepers make them, so it shows who keeps. */
+    stumpings?: number;
   };
   strengths: string[];
   weaknesses: string[];
@@ -48,8 +50,8 @@ export type BuildState = {
   lineup: Lineup | null;
 };
 
-/** How an XI plays: batting order (11 ids) and who bowls each over (20 ids). */
-export type Lineup = { order: string[]; overs: string[] };
+/** How an XI plays: batting order (11 ids), who bowls each over (20 ids), and who keeps wicket (null: the specialist, see `defaultKeeper`). */
+export type Lineup = { order: string[]; overs: string[]; keeper?: string | null };
 
 export type Side = "champion" | "challenger";
 export type Coin = "heads" | "tails";
@@ -75,7 +77,10 @@ export type BallEvent = {
   text: string;
   milestone: string | null;
 };
-export type InningsLog = { batting: Side; superOver: boolean; target: number | null; balls: BallEvent[]; score: InningsScore; complete: boolean };
+/** A tactical call the user made (or that was made for them when time ran out), beside the suggestion. */
+export type Call = { key: string; over: number; superOver: boolean; kind: "bat" | "bowl"; chosen: Decision; recommended: Decision };
+/** `calls` lists the user's calls in this innings, for tactical matches. */
+export type InningsLog = { batting: Side; superOver: boolean; target: number | null; balls: BallEvent[]; score: InningsScore; complete: boolean; calls?: Call[] };
 export type MatchResult = { winner: Side; margin: string; playerOfMatch: string };
 /** `result` is null while a tactical match is waiting on `pending`. */
 export type MatchLog = { innings: InningsLog[]; result: MatchResult | null; pending: DecisionPoint | null };
@@ -118,6 +123,8 @@ export type Match = {
   /** Shield end after a title win, and the champion's defences before this match. */
   shieldUntil: number | null;
   defencesBefore: number;
+  /** False when someone else's finished title match is opened from a shared link: it can be looked at, not played. */
+  mine: boolean;
 };
 
 export type ReviewAreaId = "top" | "middle" | "lower" | "powerplay" | "middleOvers" | "death";
@@ -161,12 +168,15 @@ export type Reign = {
   tookFrom: string | null;
   lostTo: string | null;
   strength: number;
+  /** 2 for this person's second reign. */
+  reignNo: number;
 };
 export type PracticeTeam = Opponent & { id: string; level: "Easy" | "Medium" | "Hard"; defences: number | null };
 
 export type Profile = {
   now: number;
-  viewer: { name: string } | null;
+  /** teamName is null until the user names their XI. */
+  viewer: { name: string; teamName: string | null } | null;
   titleWins: number;
   bestReign: number;
   played: number;
@@ -216,7 +226,10 @@ export type HomeState = {
   activeMatch: string | null;
 };
 
-export const formatOvers = (balls: number) => `${Math.floor(balls / 6)}.${balls % 6}`;
+/** "19.4", or "20" for whole overs, the way scorecards write them. */
+/** 1st, 2nd, 3rd, 4th, 11th, 21st. */
+export const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
+export const formatOvers = (balls: number) => `${Math.floor(balls / 6)}${balls % 6 ? `.${balls % 6}` : ""}`;
 export const formatPrice = (cr: number) => `₹${cr.toFixed(1)}cr`;
 
 export function formatAgo(at: number, now: number) {

@@ -4,6 +4,8 @@ import type { BatPoint, BowlPlan, BowlPoint, InningsScore, Intent, Player } from
 /** Overs (0-based) at which a user is asked for a plan: start, middle, acceleration and death. */
 const POINTS = [0, 6, 12, 17];
 export const isPoint = (over: number, superOver: boolean) => (superOver ? over === 0 : POINTS.includes(over));
+/** The overs a call made at this over lasts for, 0-based: until the next call. */
+export const callSpan = (over: number): [number, number] => [over, (POINTS.find((p) => p > over) ?? 20) - 1];
 
 /** How each call changes the odds. Tuned so that repeating one choice all match never beats the recommended calls by much (tests/unit/engine.test.ts). */
 export const INTENT: Record<Intent, { run: number; wicket: number }> = {

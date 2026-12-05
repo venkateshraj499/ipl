@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
+import { LIVE } from "@/lib/backend";
 import type { Match } from "@/lib/types";
 import { drawShareCard, FORMATS, shareHeadline, type Format } from "./shareCard";
 
@@ -32,7 +33,11 @@ function Card({ match, format, onSay }: { match: Match; format: Format; onSay: (
   const canvas = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
   const { title, line } = shareHeadline(match);
+  // Practice is kept on the player's own device, so its link goes to the game instead.
+  const link = () => (match.kind === "title" ? `${location.origin}/result/${match.id}` : location.origin);
+  const hook = match.kind === "title" && match.log!.result!.winner === "challenger" ? "Think you can take it back?" : "Think you can take the crown?";
   const text = `${title} ${line}.`;
+  const message = () => `${text} ${hook} ${link()}`;
   const file = `cricket-crown-${match.id}-${format}.png`;
 
   useEffect(() => {
@@ -42,13 +47,12 @@ function Card({ match, format, onSay }: { match: Match; format: Format; onSay: (
   }, [match, format, onSay]);
 
   const blob = () => new Promise<Blob>((ok, no) => canvas.current!.toBlob((b) => (b ? ok(b) : no(new Error("No image"))), "image/png"));
-  const link = () => `${location.origin}/result/${match.id}`;
 
   async function share() {
     try {
       const image = new File([await blob()], file, { type: "image/png" });
-      if (navigator.canShare?.({ files: [image] })) await navigator.share({ files: [image], text });
-      else if (navigator.share) await navigator.share({ text, url: link() });
+      if (navigator.canShare?.({ files: [image] })) await navigator.share({ files: [image], text: message() });
+      else if (navigator.share) await navigator.share({ text: `${text} ${hook}`, url: link() });
       else await copy();
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) onSay("Sharing didn’t work. Try downloading the image.");
@@ -84,7 +88,8 @@ function Card({ match, format, onSay }: { match: Match; format: Format; onSay: (
         <Button variant="secondary" compact className="flex-1" disabled={!ready} onClick={download}>Download image</Button>
         <Button variant="secondary" compact className="flex-1" onClick={copy}>Copy link</Button>
       </div>
-      <p className="text-sm text-muted">Preview version: the link only opens on this device.</p>
+      {!LIVE && <p className="text-sm text-muted">Preview version: the link only opens on this device.</p>}
+      {LIVE && match.kind === "practice" && <p className="text-sm text-muted">Practice matches stay on this device, so the link opens the game.</p>}
     </>
   );
 }

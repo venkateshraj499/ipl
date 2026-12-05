@@ -87,7 +87,11 @@ describe("a match", () => {
       const inn = log.innings[0]!;
       const order = input(0)[inn.batting].order;
       const c = scorecard(inn.balls, order);
-      expect(c.batting.reduce((s, b) => s + b.runs, 0) + c.extras).toBe(inn.score.runs);
+      expect(c.batting.reduce((s, b) => s + b.runs, 0) + c.extras.total).toBe(inn.score.runs);
+      expect(c.extras.b + c.extras.lb + c.extras.w + c.extras.nb).toBe(c.extras.total);
+      // Bowlers' runs plus byes and leg byes make the total too.
+      expect(c.bowling.reduce((s, b) => s + b.runs, 0) + c.extras.b + c.extras.lb).toBe(inn.score.runs);
+      expect(c.bowling.every((b) => b.maidens <= Math.floor(b.balls / 6))).toBe(true);
       expect(c.batting.filter((b) => b.wicket).length).toBe(inn.score.wickets);
       expect(c.bowling.reduce((s, b) => s + b.balls, 0)).toBe(inn.score.balls);
       expect(c.batting.length + c.yetToBat.length).toBe(11);
@@ -151,8 +155,15 @@ describe("tactical matches", () => {
     }
   });
 
-  it("with every recommended call is exactly the full simulation", () => {
-    for (let s = 0; s < 40; s++) expect(playOut(start(s)).log).toEqual(playMatch({ ...start(s), tactics: null }));
+  it("with every recommended call is exactly the full simulation, and lists each call", () => {
+    for (let s = 0; s < 40; s++) {
+      const log = playOut(start(s)).log;
+      const calls = log.innings.flatMap((i) => i.calls ?? []);
+      expect(calls.length).toBeGreaterThan(0);
+      for (const c of calls) expect(c.chosen).toEqual(c.recommended);
+      const plain = { ...log, innings: log.innings.map((i) => Object.fromEntries(Object.entries(i).filter(([k]) => k !== "calls"))) };
+      expect(plain).toEqual(playMatch({ ...start(s), tactics: null }));
+    }
   });
 
   it("rewards sensible calls over poor ones", () => {

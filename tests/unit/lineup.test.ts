@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { rng } from "@/lib/match/rng";
 import { catalogue, championXIs } from "@/lib/mock/catalogue";
 import { shortNames } from "@/lib/names";
-import { applyChoice, autoLineup, autoOvers, bandOf, choiceFor, lineupIssues, MAX_OVERS, oversBowled, reconcile } from "@/lib/rules/lineup";
+import { applyChoice, autoLineup, autoOvers, bandOf, choiceFor, defaultKeeper, isPace, keeperOf, lineupIssues, MAX_OVERS, oversBowled, reconcile } from "@/lib/rules/lineup";
 import { fillXI } from "@/lib/rules/team";
 
 const ravi = championXIs.ravi;
@@ -15,6 +15,29 @@ describe("auto lineup", () => {
       expect(lineupIssues(xi, autoLineup(xi))).toEqual([]);
     }
   });
+  it("gives the new ball to the best seamer, and a seamer bowls over 2 when there is one", () => {
+    for (let s = 1; s <= 200; s++) {
+      const xi = random(s);
+      const o = autoOvers(xi);
+      expect(lineupIssues(xi, { order: xi.map((p) => p.id), overs: o })).toEqual([]);
+      const seamers = xi.filter((p) => p.bowlPhase && isPace(p)).sort((a, b) => b.bowl! - a.bowl!);
+      if (seamers.length) expect(xi.find((p) => p.id === o[0])!.bowl).toBe(seamers[0]!.bowl);
+      const rest = xi.filter((p) => p.bowlPhase && p.id !== o[0]).sort((a, b) => b.bowlPhase![0]! - a.bowlPhase![0]!);
+      if (rest.some((p) => isPace(p) && p.bowlPhase![0]! >= rest[0]!.bowlPhase![0]! - 12)) expect(isPace(xi.find((p) => p.id === o[1])!)).toBe(true);
+      // The best bowler gets the new ball or at least one powerplay over.
+      const best = xi.filter((p) => p.bowlPhase).sort((a, b) => b.bowl! - a.bowl!)[0]!;
+      expect(o.slice(0, 6)).toContain(best.id);
+    }
+  }, 30_000);
+  it("Bumrah always bowls the first over", () => {
+    const bumrah = catalogue.find((p) => p.name === "Jasprit Bumrah")!;
+    for (let s = 1; s <= 100; s++) {
+      const xi = fillXI([bumrah], catalogue, { locked: new Set(), lostXIs: [] }, rng(s))!;
+      const o = autoOvers(xi);
+      expect(o[0]).toBe(bumrah.id);
+      expect(o.slice(15)).toContain(bumrah.id);
+    }
+  }, 30_000);
   it("works with exactly five bowlers", () => {
     const five = [...catalogue.filter((p) => p.bowl === null).slice(0, 6), ...catalogue.filter((p) => p.bowl !== null && !p.partTime).slice(0, 5)];
     expect(lineupIssues(five, autoLineup(five))).toEqual([]);
@@ -27,6 +50,22 @@ describe("auto lineup", () => {
   it("puts openers at the top", () => {
     expect(autoLineup(ravi).order.slice(0, 2).sort()).toEqual(ravi.filter((p) => ["Virender Sehwag", "Gautam Gambhir"].includes(p.name)).map((p) => p.id).sort());
     expect([0, 1, 2, 4, 5, 6, 7, 10].map(bandOf)).toEqual(["Opener", "Opener", "Middle", "Middle", "Finisher", "Finisher", "Lower", "Lower"]);
+  });
+});
+
+describe("wicketkeeper", () => {
+  const keepers = catalogue.filter((p) => p.keeper).sort((a, b) => (b.career.stumpings ?? 0) - (a.career.stumpings ?? 0));
+  const [dhoni, other] = [keepers[0]!, keepers[1]!];
+  const xi = [dhoni, other, ...ravi.filter((p) => !p.keeper).slice(0, 9)];
+  it("defaults to the keeper with the most stumpings", () => {
+    expect(defaultKeeper([other, dhoni])).toBe(dhoni.id);
+    expect(keeperOf(xi, { keeper: null })).toBe(dhoni.id);
+  });
+  it("keeps a chosen keeper, and ignores one who can't keep", () => {
+    expect(keeperOf(xi, { keeper: other.id })).toBe(other.id);
+    const fielder = xi.find((p) => !p.keeper)!;
+    expect(keeperOf(xi, { keeper: fielder.id })).toBe(dhoni.id);
+    expect(lineupIssues(xi, { order: xi.map((p) => p.id), overs: [], keeper: fielder.id })).toContain("Choose a wicketkeeper from your XI.");
   });
 });
 

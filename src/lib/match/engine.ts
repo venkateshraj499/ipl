@@ -1,7 +1,7 @@
 import simJson from "@/data/sim.json";
 import { shortNames } from "@/lib/names";
-import { OVERS, phaseOf } from "@/lib/rules/lineup";
-import type { Ball, BallEvent, Decision, DecisionPoint, InningsLog, InningsScore, Lineup, MatchLog, MatchResult, Player, Side, TeamSheet, Wicket } from "@/lib/types";
+import { defaultKeeper, OVERS, phaseOf } from "@/lib/rules/lineup";
+import type { Ball, BallEvent, Call, Decision, DecisionPoint, InningsLog, InningsScore, Lineup, MatchLog, MatchResult, Player, Side, TeamSheet, Wicket } from "@/lib/types";
 import { describe } from "./commentary";
 import { ballRng, type Seed } from "./rng";
 import { applyBowler, batPoint, BOWL_PLAN, bowlPoint, INTENT, isPoint, SET_BATTER, type Situation } from "./tactics";
@@ -49,8 +49,16 @@ function runTable(phase: number, m: number): number[] {
 }
 
 type Squad = Map<string, Player>;
+
+/** Who a captain sends in for a Super Over: death-overs batting, plus how hard they hit (career strike rate, steadied for short careers). */
+export function hitting(p: Player): number {
+  const sr = ((p.career.runs + 260) / (p.career.balls + 200)) * 100;
+  return p.batPhase[2]! + 0.35 * (sr - 140);
+}
 type InningsInput = {
   seed: Seed; index: number; batting: Side; order: string[]; overs: string[]; fielders: string[]; candidates: string[];
+  /** The fielding side's chosen keeper, if any. */
+  keeper?: string | null;
   maxWickets: number; target: number | null; superOver: boolean; squad: Squad; names: Map<string, string>;
   /** Which side of this innings a user is calling. The other side (or both) plays the recommended calls. */
   control: { side: "bat" | "bowl"; decisions: Map<string, Decision>; everyBowler: boolean } | null;
@@ -86,10 +94,11 @@ function playInnings(g: InningsInput): InningsLog & { pending: DecisionPoint | n
   const score: InningsScore = from ? { ...from.score } : { runs: 0, wickets: 0, balls: 0 };
   const maxBalls = overs.length * 6;
   const nameOf = (id: string) => names.get(id) ?? id;
-  const keeper = g.fielders.map((id) => squad.get(id)!).filter((p) => p.keeper).sort((a, b) => b.career.matches - a.career.matches)[0]?.id ?? g.fielders[0]!;
+  const keeper = g.keeper && g.fielders.includes(g.keeper) && squad.get(g.keeper)!.keeper ? g.keeper : (defaultKeeper(g.fielders.map((id) => squad.get(id)!)) ?? g.fielders[0]!);
   const faced = new Map(from?.faced);
   const made = new Map<string, number>();
   const taken = new Map<string, number>();
+  const calls: Call[] = [];
   let a = from?.batters[0] ?? order[0]!, b = from?.batters[1] ?? order[1]!, next = 2 + score.wickets, freeHit = false, seq = 0, done = false;
 
   for (let o = from?.over ?? 0; o < overs.length && !done; o++) {
@@ -107,6 +116,7 @@ function playInnings(g: InningsInput): InningsLog & { pending: DecisionPoint | n
           pending = point;
           break;
         }
+        if (mine) calls.push({ key: at.key, over: o, superOver: g.superOver, kind: point.kind, chosen: d, recommended: point.recommended });
         if ("intent" in d) bat = INTENT[d.intent];
         else {
           overs = applyBowler(overs, o, d.bowler, g.superOver);
@@ -131,7 +141,9 @@ function playInnings(g: InningsInput): InningsLog & { pending: DecisionPoint | n
       const u = rnd();
       if (u < e.wide) {
         ball = "wd";
-        runs = 1;
+        // Most wides are one run. Some get past the keeper: a bye, or four more.
+        const v = rnd();
+        runs = v < 0.035 ? 5 : v < 0.11 ? 2 : 1;
       } else {
         const noBall = u < e.wide + e.noBall;
         const edge = bw.group === null ? 0 : (sim.handType[`${hand}|${bw.group}`] ?? 0) + (bt.vs[bw.group] ?? 0) - (bw.to[hand] ?? 0);
@@ -170,8 +182,10 @@ function playInnings(g: InningsInput): InningsLog & { pending: DecisionPoint | n
           runs = batRuns + (noBall ? 1 : 0);
           ball = (noBall ? `nb${batRuns || ""}` : batRuns === 0 ? "." : String(batRuns)) as Ball;
           if (!noBall && batRuns === 0 && rnd() < sim.byes * 2) {
-            runs = 1;
             ball = rnd() < 0.88 ? "lb" : "b";
+            // Leg byes and byes are mostly singles, but a few run away to the rope.
+            const v = rnd();
+            runs = v < 0.14 ? 4 : v < 0.24 ? 2 : 1;
           }
         }
         freeHit = noBall;
@@ -197,7 +211,7 @@ function playInnings(g: InningsInput): InningsLog & { pending: DecisionPoint | n
           else b = order[next++]!;
         }
       } else {
-        const run = ball === "wd" ? 0 : ball === "lb" || ball === "b" ? 1 : batRuns;
+        const run = ball === "wd" ? (runs === 2 ? 1 : 0) : ball === "lb" || ball === "b" ? runs : batRuns;
         if (run % 2 === 1) [a, b] = [b, a];
       }
       if (target !== null && score.runs >= target) done = true;
@@ -205,14 +219,14 @@ function playInnings(g: InningsInput): InningsLog & { pending: DecisionPoint | n
       if (legal === 6 && !done) [a, b] = [b, a];
 
       if (g.scoreOnly) continue;
-      const spoken = { batter: nameOf(striker), bowler: nameOf(bowler), fielder: wicket?.fielder ? nameOf(wicket.fielder) : null, out: nameOf(wicket?.out ?? striker), spin, ball, wicket, u: rnd() };
+      const spoken = { batter: nameOf(striker), bowler: nameOf(bowler), fielder: wicket?.fielder ? nameOf(wicket.fielder) : null, out: nameOf(wicket?.out ?? striker), spin, ball, runs, wicket, u: rnd() };
       balls.push({
         over: o, legal, striker, nonStriker, bowler, ball, runs, batRuns, wicket, freeHit: wasFreeHit,
         score: { ...score }, next: done ? null : [a, b], text: describe(spoken, wicket?.fielder === keeper), milestone,
       });
     }
   }
-  return { batting: g.batting, superOver: g.superOver, target, balls, score, complete: done, pending };
+  return { batting: g.batting, superOver: g.superOver, target, balls, score, complete: done, pending, ...(calls.length ? { calls } : {}) };
 }
 
 const other = (s: Side): Side => (s === "champion" ? "challenger" : "champion");
@@ -235,7 +249,7 @@ export function playMatch({ seed, champion, challenger, battingFirst, players, t
     const field = sheet[other(batting)];
     const { pending: p, ...log } = playInnings({
       seed, index: innings.length, batting, target, squad, names,
-      order: over?.order ?? sheet[batting].order, overs: over ? over.bowlers.slice(0, 1) : field.overs, fielders: field.order,
+      order: over?.order ?? sheet[batting].order, overs: over ? over.bowlers.slice(0, 1) : field.overs, fielders: field.order, keeper: field.keeper,
       candidates: over?.bowlers ?? field.order.filter((id) => squad.get(id)!.bowl !== null),
       maxWickets: over ? 2 : 10, superOver: over !== null,
       control: tactics ? { side: batting === "challenger" ? "bat" : "bowl", decisions, everyBowler: tactics.everyBowler } : null,
@@ -268,7 +282,7 @@ export function playMatch({ seed, champion, challenger, battingFirst, players, t
   const superOver = (batting: Side, target: number | null) => {
     const field = other(batting);
     const bowlers = [...new Set(sheet[field].overs)].filter((id) => id !== lastBowler[field]).sort((x, y) => squad.get(y)!.bowlPhase![2]! - squad.get(x)!.bowlPhase![2]!);
-    const order = sheet[batting].order.filter((id) => !out.has(id)).sort((x, y) => squad.get(y)!.batPhase[2]! - squad.get(x)!.batPhase[2]!).slice(0, 3);
+    const order = sheet[batting].order.filter((id) => !out.has(id)).sort((x, y) => hitting(squad.get(y)!) - hitting(squad.get(x)!)).slice(0, 3);
     const log = run(batting, target, { order, bowlers });
     for (const b of log.balls) if (b.wicket) out.add(b.wicket.out);
     lastBowler[field] = log.balls[0]?.bowler ?? bowlers[0]!;
@@ -289,7 +303,7 @@ export function playMatch({ seed, champion, challenger, battingFirst, players, t
 export function firstInnings(seed: number, batting: Lineup, field: Lineup, players: Player[]): InningsScore {
   const squad: Squad = new Map(players.map((p) => [p.id, p]));
   return playInnings({
-    seed, index: 0, batting: "challenger", squad, names: new Map(), order: batting.order, overs: field.overs, fielders: field.order,
+    seed, index: 0, batting: "challenger", squad, names: new Map(), order: batting.order, overs: field.overs, fielders: field.order, keeper: field.keeper,
     candidates: field.order.filter((id) => squad.get(id)!.bowl !== null), maxWickets: 10, target: null, superOver: false, control: null, scoreOnly: true,
   }).score;
 }
@@ -320,7 +334,7 @@ export function playOn(seed: number, x: { champion: Lineup; challenger: Lineup; 
   const run = (index: number, batting: Side, target: number | null, from?: Stage) => {
     const field = x[other(batting)];
     return playInnings({
-      seed, index, batting, target, from, squad: x.squad, names: new Map(), order: x[batting].order, overs: field.overs, fielders: field.order,
+      seed, index, batting, target, from, squad: x.squad, names: new Map(), order: x[batting].order, overs: field.overs, fielders: field.order, keeper: field.keeper,
       candidates: field.order.filter((id) => x.squad.get(id)!.bowl !== null), maxWickets: 10, superOver: false, control: null, scoreOnly: true,
     }).score.runs;
   };

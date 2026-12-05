@@ -29,7 +29,7 @@ export function resultText(match: Match): string {
   const r = match.log?.result;
   if (!r) return "";
   const n = match[r.winner].name;
-  return r.margin === "Super Over" ? `${n} ${verb(n, "wins", "win")} the Super Over` : `${n} ${verb(n, "wins", "win")} by ${r.margin}`;
+  return r.margin === "Super Over" ? `Match tied (${n === "You" ? "you" : n} won the Super Over)` : `${n} won by ${r.margin}`;
 }
 
 export function tossText(match: Match): string {

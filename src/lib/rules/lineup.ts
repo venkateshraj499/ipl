@@ -26,24 +26,64 @@ function validPlan(overs: string[]) {
 
 export const autoOrder = (xi: Player[]) => [...xi].sort((a, b) => a.position - b.position).map((p) => p.id);
 
-/** A legal bowling plan that gives each phase to the bowlers rated best for it. Needs 5 players who can bowl. */
+export const isPace = (p: Player) => /fast|medium/i.test(p.bowling ?? "");
+
+/**
+ * Who takes the new ball: the best seamer opens, and the next-best powerplay seamer bowls over 2.
+ * A spinner takes over 2 only when no seamer is close to them in the powerplay, or there is no other seamer.
+ */
+export function newBall(bowlers: Player[]): [string, string] {
+  const pp = (p: Player) => p.bowlPhase![0]!;
+  const seamers = bowlers.filter(isPace).sort((a, b) => (b.bowl ?? 0) - (a.bowl ?? 0) || pp(b) - pp(a));
+  const first = seamers[0] ?? [...bowlers].sort((a, b) => pp(b) - pp(a))[0]!;
+  const rest = bowlers.filter((p) => p !== first).sort((a, b) => pp(b) - pp(a));
+  const second = rest.find((p) => isPace(p) && pp(p) >= pp(rest[0]!) - 12) ?? rest[0]!;
+  return [first.id, second.id];
+}
+
+/** A legal plan that fills overs 3 to 20 with the bowlers who have the fewest overs, so every bowler gets a share. */
+function startingPlan(bowlers: Player[], [a, b]: [string, string]): string[] {
+  const plan = [a, b];
+  const go = (): boolean => {
+    if (plan.length === OVERS) return true;
+    const left = bowlers.filter((p) => p.id !== plan.at(-1) && oversBowled(plan, p.id) < MAX_OVERS).sort((x, y) => oversBowled(plan, x.id) - oversBowled(plan, y.id));
+    for (const p of left) {
+      plan.push(p.id);
+      if (go()) return true;
+      plan.pop();
+    }
+    return false;
+  };
+  if (!go()) throw new Error("Not enough bowlers");
+  return plan;
+}
+
+/** A legal bowling plan: the new-ball pair first, then the best bowlers at the death and in the powerplay, each phase to whoever is rated best for it. Needs 5 players who can bowl. */
 export function autoOvers(xi: Player[]): string[] {
   const bowlers = xi.filter((p) => p.bowlPhase).sort((a, b) => (b.bowl ?? 0) - (a.bowl ?? 0));
   if (bowlers.length < OVERS / MAX_OVERS) throw new Error("Not enough bowlers");
   const byId = new Map(bowlers.map((p) => [p.id, p]));
-  const pace = (id: string) => /fast|medium/i.test(byId.get(id)!.bowling ?? "");
-  // Later death overs matter slightly more; quicker bowlers take the new ball.
-  const worth = (o: number, id: string) => byId.get(id)!.bowlPhase![phaseOf(o)]! * (1 + 0.004 * Math.max(0, o - 14)) + (o < 2 && pace(id) ? 2 : 0);
-  let plan = Array.from({ length: OVERS }, (_, o) => bowlers[o % 5]!.id);
+  // A good bowler saves the most runs where the most are scored: at the death, then in the powerplay. The middle overs go to the rest.
+  const weight = (o: number) => [1, 0.85, 1.15][phaseOf(o)]! + 0.01 * Math.max(0, o - 14);
+  const worth = (o: number, id: string) => byId.get(id)!.bowlPhase![phaseOf(o)]! * weight(o);
+  const FIXED = 2;
+  // The best bowler always gets at least one powerplay over.
+  const best = bowlers[0]!.id;
+  const ok = (p: string[]) => validPlan(p) && p.slice(0, PHASES[0].to).includes(best);
+  let plan = startingPlan(bowlers, newBall(bowlers));
+  if (!ok(plan)) {
+    const at = [...Array(PHASES[0].to).keys()].slice(FIXED).find((i) => ok(plan.with(i, best)));
+    if (at !== undefined) plan = plan.with(at, best);
+  }
   for (let improved = true; improved; ) {
     improved = false;
     const attempt = (next: string[], gain: number) => {
-      if (gain > 1e-9 && validPlan(next)) {
+      if (gain > 1e-9 && ok(next)) {
         plan = next;
         improved = true;
       }
     };
-    for (let i = 0; i < OVERS; i++) {
+    for (let i = FIXED; i < OVERS; i++) {
       for (const b of bowlers) attempt(plan.with(i, b.id), worth(i, b.id) - worth(i, plan[i]!));
       for (let j = i + 1; j < OVERS; j++) {
         const [a, b] = [plan[i]!, plan[j]!];
@@ -54,7 +94,15 @@ export function autoOvers(xi: Player[]): string[] {
   return plan;
 }
 
-export const autoLineup = (xi: Player[]): Lineup => ({ order: autoOrder(xi), overs: autoOvers(xi) });
+export const autoLineup = (xi: Player[]): Lineup => ({ order: autoOrder(xi), overs: autoOvers(xi), keeper: null });
+
+/** Who keeps when nobody has chosen: the specialist, judged by IPL stumpings, then by games played. */
+export function defaultKeeper(xi: Player[]): string | null {
+  return [...xi].filter((p) => p.keeper).sort((a, b) => (b.career.stumpings ?? 0) - (a.career.stumpings ?? 0) || b.career.matches - a.career.matches)[0]?.id ?? null;
+}
+/** The keeper this lineup uses: the one chosen if they can keep, otherwise the specialist. */
+export const keeperOf = (xi: Player[], l: Pick<Lineup, "keeper">): string | null =>
+  l.keeper && xi.some((p) => p.id === l.keeper && p.keeper) ? l.keeper : defaultKeeper(xi);
 
 /** Why this lineup can't be played. Empty means legal. */
 export function lineupIssues(xi: Player[], l: Lineup): string[] {
@@ -65,6 +113,7 @@ export function lineupIssues(xi: Player[], l: Lineup): string[] {
   if (l.overs.length !== OVERS || l.overs.some((id) => !bowlers.has(id))) out.push("Choose a bowler for all 20 overs.");
   if (l.overs.some((id, i) => id === l.overs[i - 1])) out.push("A bowler can’t bowl two overs in a row.");
   if (l.overs.some((id) => oversBowled(l.overs, id) > MAX_OVERS)) out.push("A bowler can bowl 4 overs at most.");
+  if (l.keeper && !xi.some((p) => p.id === l.keeper && p.keeper)) out.push("Choose a wicketkeeper from your XI.");
   return out;
 }
 
@@ -75,8 +124,9 @@ export function reconcile(xi: Player[], saved: Lineup | null): Lineup {
   const had = new Set(saved.order);
   const added = xi.filter((p) => !had.has(p.id)).sort((a, b) => a.position - b.position);
   const order = saved.order.map((id) => (ids.has(id) ? id : added.shift()!.id));
-  const l = { order, overs: saved.overs };
-  return lineupIssues(xi, l).length ? { order, overs: autoOvers(xi) } : l;
+  const keeper = saved.keeper && xi.some((p) => p.id === saved.keeper && p.keeper) ? saved.keeper : null;
+  const l = { order, overs: saved.overs, keeper };
+  return lineupIssues(xi, l).length ? { order, overs: autoOvers(xi), keeper } : l;
 }
 
 export type BowlerChoice = { kind: "current" } | { kind: "set" } | { kind: "swap"; with: number } | { kind: "blocked"; reason: string };

@@ -31,6 +31,8 @@ type Title = { name: string; teamName: string; order: string[]; since: number };
 type Saved = {
   scenario: Scenario;
   viewer: string | null;
+  /** Set when the user names their XI. */
+  teamName?: string | null;
   attempts: number;
   nextAt: number | null;
   adsLeft: number;
@@ -161,7 +163,7 @@ function settleMatch(s: Saved, m: StoredMatch, now: number): Saved {
   return done("won", {
     results, scenario: "justWon", shieldUntil,
     title: { name: m.challenger.name, teamName: m.teamName, order: m.challenger.order, since: now },
-    lineup: { order: m.challenger.order, overs: m.challenger.overs }, draft: m.challenger.order,
+    lineup: { order: m.challenger.order, overs: m.challenger.overs, keeper: m.challenger.keeper ?? null }, draft: m.challenger.order,
   }, shieldUntil);
 }
 
@@ -319,7 +321,7 @@ export class MockGameApi implements GameApi {
     const seed = Math.floor(Math.random() * 2 ** 31);
     const m: StoredMatch = {
       id: `m${now.toString(36)}${(seed % 1296).toString(36)}`, kind: title ? "title" : "practice", mode, opponent: vs, startedAt: now,
-      champion: sheetFor(s, vs, opponent).champion, challenger: { name: me, ...lineup }, teamName: `${me}’s XI`,
+      champion: sheetFor(s, vs, opponent).champion, challenger: { name: me, ...lineup }, teamName: s.teamName ?? `${me}’s XI`,
       face: seed % 2 ? "heads" : "tails", call: null, tossWinner: null, battingFirst: null,
       seed, force: s.force ?? "any", everyBowler: false, decisions: [],
       playedAt: null, outcome: null, settledAt: null, shieldUntil: null, defencesBefore: title ? c.defences : 0,
@@ -426,15 +428,15 @@ export class MockGameApi implements GameApi {
     const arjunFrom = now - ARJUN_HELD.hours * HOUR;
     const arjun: Reign = {
       id: ARJUN.id, name: ARJUN.name, teamName: ARJUN.teamName, xi: ARJUN.xi, defences: ARJUN_HELD.defences + (s.defended ?? 0), strength: ARJUN.strength,
-      from: arjunFrom, to: arjunTo, tookFrom: null, lostTo: held ? champ.name : null,
+      from: arjunFrom, to: arjunTo, tookFrom: null, lostTo: held ? champ.name : null, reignNo: 1,
     };
-    const current: Reign[] = held ? [{ id: "current", name: champ.name, teamName: champ.teamName, xi: champ.xi, defences: champ.defences, strength: 45, from: champ.since, to: null, tookFrom: ARJUN.name, lostTo: null }] : [];
+    const current: Reign[] = held ? [{ id: "current", name: champ.name, teamName: champ.teamName, xi: champ.xi, defences: champ.defences, strength: 45, from: champ.since, to: null, tookFrom: ARJUN.name, lostTo: null, reignNo: 1 }] : [];
     return { now, reigns: [...current, arjun] };
   }
 
   async getPracticeTeams(): Promise<PracticeTeam[]> {
     const { reigns } = await this.getReigns();
-    const level = (x: number) => (x < 30 ? "Easy" : x < 46 ? "Medium" : "Hard") as PracticeTeam["level"];
+    const level = (x: number) => (x < 33 ? "Easy" : x < 40 ? "Medium" : "Hard") as PracticeTeam["level"];
     return [
       ...practiceTeams.map((t) => ({ id: t.id, name: t.name, teamName: t.teamName, xi: t.xi, level: level(t.strength), defences: null })),
       ...reigns.filter((r) => r.to !== null).sort((a, b) => a.strength - b.strength).map((r) => ({ id: r.id, name: r.name, teamName: r.teamName, xi: r.xi, level: level(r.strength), defences: r.defences })),
@@ -456,7 +458,7 @@ export class MockGameApi implements GameApi {
     const titleWins = s.viewer ? Math.max(wonHere, mine ? 1 : 0) : 0;
     return {
       now,
-      viewer: s.viewer ? { name: s.viewer } : null,
+      viewer: s.viewer ? { name: s.viewer, teamName: s.teamName ?? null } : null,
       titleWins,
       bestReign: mine ? c.defences : 0,
       played: history.length,
@@ -476,7 +478,12 @@ export class MockGameApi implements GameApi {
   async rename(displayName: string) {
     await this.wait();
     const s = load();
-    this.write({ ...s, viewer: displayName, title: s.title ? { ...s.title, name: displayName, teamName: `${displayName}’s XI` } : s.title });
+    this.write({ ...s, viewer: displayName, title: s.title ? { ...s.title, name: displayName, teamName: s.teamName ?? `${displayName}’s XI` } : s.title });
+  }
+  async setTeamName(teamName: string | null) {
+    await this.wait();
+    const s = load();
+    this.write({ ...s, teamName, title: s.title ? { ...s.title, teamName: teamName ?? `${s.viewer}’s XI` } : s.title });
   }
   async signOut() {
     this.write(preset("guest", Date.now()));

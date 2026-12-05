@@ -254,13 +254,27 @@ describe("playing", () => {
     expect(m.log!.result).not.toBeNull();
   });
 
-  it("keeps matches private", async () => {
+  it("keeps unfinished matches private", async () => {
     const a = await browser(sql, "Asha");
     const b = await browser(sql, "Bina");
     const id = await start(a);
     for (const [method, ...args] of [["getMatch"], ["callToss", "heads"], ["chooseInnings", "bat"], ["settle"], ["setEveryBowler", true]]) await expect(b.call(method as string, id, ...args)).rejects.toEqual(code("notFound"));
-    await expect((await browser(sql)).call("getMatch", id)).rejects.toEqual(code("signIn"));
+    await expect((await browser(sql)).call("getMatch", id)).rejects.toEqual(code("notFound"));
     for (const x of ["nope", "'; drop table matches; --", "00000000-0000-0000-0000-000000000000"]) await expect(a.call("getMatch", x)).rejects.toEqual(code("notFound"));
+  });
+
+  it("lets anyone open a finished match from a shared link, without letting them play it", async () => {
+    const a = await browser(sql, "Asha");
+    const id = await result(sql, a, "champion");
+    const mine = await a.call<Match>("settle", id);
+    expect(mine).toMatchObject({ outcome: "lost", mine: true });
+    for (const viewer of [await browser(sql), await browser(sql, "Bina")]) {
+      const seen = await viewer.call<Match>("getMatch", id);
+      expect(seen).toMatchObject({ outcome: "lost", mine: false });
+      expect(seen.log).toEqual(mine.log);
+      expect(JSON.stringify(seen)).not.toMatch(/secret/i);
+      for (const [method, ...args] of [["callToss", "heads"], ["settle"], ["setEveryBowler", true]]) await expect(viewer.call(method as string, id, ...args)).rejects.toEqual(expect.objectContaining({ code: expect.stringMatching(/notFound|signIn/) }));
+    }
   });
 
   it("plays out a match left alone for 15 minutes", async () => {
@@ -423,6 +437,44 @@ describe("the crown", () => {
     await a.call("rename", "Asha R");
     expect((await home(b)).champion).toMatchObject({ name: "Asha R", teamName: "Asha R’s XI" });
   });
+
+  it("lets a user name their team, and keeps it through a rename", async () => {
+    const a = await browser(sql, "Asha");
+    await result(sql, a, "challenger");
+    await home(a);
+    await a.call("setTeamName", "  Chennai   Chargers ");
+    expect((await home(a)).champion).toMatchObject({ name: "Asha", teamName: "Chennai Chargers" });
+    expect((await a.call<Profile>("getProfile")).viewer).toEqual({ name: "Asha", teamName: "Chennai Chargers" });
+    await a.call("rename", "Asha R");
+    expect((await home(a)).champion).toMatchObject({ name: "Asha R", teamName: "Chennai Chargers" });
+    await a.call("setTeamName", null);
+    expect((await home(a)).champion.teamName).toBe("Asha R’s XI");
+    for (const bad of ["x", "y".repeat(31), 5]) await expect(a.call("setTeamName", bad)).rejects.toEqual(code("badRequest"));
+    await expect((await browser(sql)).call("setTeamName", "Guests")).rejects.toEqual(code("signIn"));
+  });
+
+  it("numbers each person's reigns, and the champion keeps their chosen keeper", async () => {
+    const a = await browser(sql, "Asha");
+    const xi = await xiFor(a, 77);
+    const players = catalogue.filter((p) => xi.includes(p.id));
+    const keepers = players.filter((p) => p.keeper);
+    const keeper = keepers.at(-1)!.id;
+    const id = await a.call<string>("startMatch", "full", xi, { order: xi, overs: [], keeper });
+    expect((await a.call<Match>("getMatch", id)).challenger.keeper).toBe(keeper);
+    await toss(a, id);
+    await force(sql, id, "challenger", -1000);
+    await home(a);
+    const b = await browser(sql, "Bina");
+    const theirs = await start(b);
+    expect((await b.call<Match>("getMatch", theirs)).champion.keeper).toBe(keeper);
+    await toss(b, theirs);
+    await force(sql, theirs, "challenger", -1000);
+    await home(b);
+    await result(sql, a, "challenger");
+    await home(a);
+    const { reigns } = await a.call<{ reigns: Reign[] }>("getReigns");
+    expect(reigns.map((r) => [r.name, r.reignNo])).toEqual([["Asha", 2], ["Bina", 1], ["Asha", 1], ["Arjun", 1]]);
+  });
 });
 
 describe("starting again", () => {
@@ -452,6 +504,7 @@ describe("requests", () => {
       ["startMatch", "full", Array(50).fill("a"), null], ["callToss", id, "edge"], ["callToss", id], ["callToss", 5, "heads"], ["chooseInnings", id, {}],
       ["decide", id, null], ["decide", id, "x"], ["decide", id, { key: 1, intent: "attack" }], ["decide", id, { key: "0:0", intent: "win" }], ["decide", id, { key: "0:0", bowler: {}, plan: null }],
       ["setEveryBowler", id, "yes"], ["saveDraft", [], { order: ["a", "a"], overs: [] }], ["saveDraft", [], 7], ["rename", ""], ["rename", { name: "x" }], ["getBuild", 3], ["signIn", "Again", [], null],
+      ["setTeamName", "x"], ["setTeamName", {}], ["startMatch", "full", [], { order: [], overs: [], keeper: 5 }],
     ];
     for (const [method, ...args] of calls) await expect(b.call(method as string, ...args), JSON.stringify([method, ...args])).rejects.toEqual(code("badRequest"));
     expect((await sql`select id from matches`)).toEqual([{ id }]);

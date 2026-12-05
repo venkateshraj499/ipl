@@ -11,8 +11,10 @@ export const roleName = { BAT: "Batter", WK: "Keeper", AR: "All-rounder", BOWL: 
 function job(p: Player): string {
   const style = p.bowling?.toLowerCase();
   if (p.role === "BOWL") return p.bowling ?? "Bowler";
-  if (p.role === "AR") return style ? `All-rounder, ${style}` : "All-rounder";
-  return p.role === "WK" ? `Keeper, ${p.spot.toLowerCase()}` : p.spot;
+  if (p.role === "AR") return style ? `All-rounder, ${p.partTime ? "part-time " : ""}${style}` : "All-rounder";
+  const base = p.role === "WK" ? `Keeper, ${p.spot.toLowerCase()}` : p.spot;
+  // A batter who can bowl counts towards the 5 bowlers, so say so.
+  return style ? `${base} · part-time ${style}` : base;
 }
 
 type Props = { player: Player; opponent: string; availability: Availability; onToggle: () => void; onOpen: () => void; marquee?: boolean; grouped?: boolean };

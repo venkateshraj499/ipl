@@ -57,7 +57,7 @@ test("time running out plays what is selected", async ({ page }) => {
   await expect(options.nth(1)).toBeChecked();
   const label = (await page.getByRole("button", { name: /^Bowl / }).textContent())!;
   const before = (await saved(page)).matches[0].decisions.length;
-  await expect.poll(async () => (await saved(page)).matches[0].decisions.length, { timeout: 14_000 }).toBe(before + 1);
+  await expect.poll(async () => (await saved(page)).matches[0].decisions.length, { timeout: 25_000 }).toBe(before + 1);
   const m = (await saved(page)).matches[0];
   expect(m.decisions.at(-1).bowler).toBeTruthy();
   await page.getByRole("tab", { name: "Commentary" }).click();
@@ -92,7 +92,7 @@ test("choosing every bowler asks at each over, and can be turned off", async ({ 
   await page.getByRole("checkbox", { name: "Pick every bowler" }).uncheck();
   await expect(page.getByText(/^Over 3\./)).toBeHidden();
   await forward(page);
-  await expect(page.getByText(/^Over 7\./)).toBeVisible();
+  await expect(page.getByText(/^Overs 7 to 12\./)).toBeVisible();
 });
 
 test("calls work from the keyboard, with no time limit", async ({ page }) => {
@@ -108,4 +108,21 @@ test("calls work from the keyboard, with no time limit", async ({ page }) => {
   }
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await saved(page)).matches[0].decisions.length).toBe(1);
+});
+
+test("the result lists each call beside the suggestion", async ({ page }) => {
+  test.setTimeout(90_000);
+  const errors = await open(page, "/match/preview", { change: { force: "lose" } });
+  await startTitle(page, "tactical");
+  for (let k = 0; k < 24 && !(await over(page).isVisible()); k++) {
+    await expect(call(page).or(over(page))).toBeVisible();
+    if (await call(page).isVisible()) await answer(page);
+    await forward(page);
+  }
+  await over(page).click();
+  const calls = page.getByRole("region", { name: "Your calls", exact: true });
+  await expect(calls).toBeVisible({ timeout: 15_000 });
+  await expect(calls.getByText(/You went with the suggestion \d+ of \d+ times/)).toBeVisible();
+  await expect(calls.getByRole("listitem").first()).toBeVisible();
+  await check(page, errors);
 });

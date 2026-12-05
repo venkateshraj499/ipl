@@ -2,7 +2,7 @@
  "teams": [
   {
    "id": "house",
-   "teamName": "Best IPL XI",
+   "teamName": "Big Three XI",
    "xi": [
     "db584dad",
     "ba607b88",
@@ -16,17 +16,17 @@
     "d2a989fc",
     "dcf81436"
    ],
-   "strength": 40
+   "strength": 43
   },
   {
    "id": "powerplay",
    "teamName": "Powerplay XI",
    "xi": [
-    "72861603",
     "dcce6f09",
     "740742ef",
     "c03f1114",
     "d1a60072",
+    "bd17b45f",
     "2a2e6343",
     "5f547c8b",
     "85aae393",
@@ -40,8 +40,8 @@
    "id": "spin",
    "teamName": "Spin XI",
    "xi": [
+    "72861603",
     "b17e2f24",
-    "e1d1b294",
     "9d430b40",
     "0994d0ae",
     "f19ccfad",
@@ -52,7 +52,7 @@
     "a9fd84fb",
     "57ee1fde"
    ],
-   "strength": 37
+   "strength": 36
   },
   {
    "id": "finishers",
@@ -70,17 +70,17 @@
     "46a9bea1",
     "7c3b3b78"
    ],
-   "strength": 31
+   "strength": 32
   },
   {
    "id": "strikers",
    "teamName": "Strikers XI",
    "xi": [
     "6c19c6e5",
+    "e1d1b294",
     "919a3be2",
     "b57f8a9a",
     "fd835ab3",
-    "7c503806",
     "fe93fd9d",
     "7dcb9bc9",
     "13c35c9e",
@@ -88,7 +88,7 @@
     "66b30f71",
     "3d7e087f"
    ],
-   "strength": 30
+   "strength": 31
   }
  ],
  "nets": {

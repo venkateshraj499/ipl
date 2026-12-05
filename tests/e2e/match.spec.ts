@@ -9,7 +9,7 @@ for (const size of sizes) {
     await check(page, errors);
     await toss(page);
     await page.getByRole("button", { name: "4x" }).click();
-    await expect(page.getByText(/^2\.\d overs$/).first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/^2\.\d ov$/).first()).toBeVisible({ timeout: 30_000 });
     await page.getByRole("button", { name: "Pause" }).click();
     await check(page, errors);
     for (const t of ["Commentary", "Overs"]) {
@@ -28,7 +28,7 @@ for (const size of sizes) {
     await page.reload();
     await expect(page.getByText(/Super Over/).first()).toBeVisible();
     await page.getByRole("link", { name: "See the result" }).click();
-    await expect(page.getByText(/(wins|win) the Super Over/).first()).toBeVisible();
+    await expect(page.getByText(/won the Super Over\)/).first()).toBeVisible();
     await expect(page.getByRole("heading", { level: 3, name: /Super Over/ }).first()).toBeVisible();
     await check(page, errors);
   });
@@ -38,9 +38,9 @@ test("pause holds the score, speed changes it, reload resumes", async ({ page })
   await open(page, "/match/preview");
   await startTitle(page);
   await page.getByRole("button", { name: "4x" }).click();
-  await expect(page.getByText(/^1\.\d overs$/).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/^1\.\d ov$/).first()).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "Pause" }).click();
-  const overs = page.getByText(/^\d+\.\d overs$/).first();
+  const overs = page.getByText(/^\d+\.\d ov$/).first();
   const at = await overs.textContent();
   await page.waitForTimeout(900);
   expect(await overs.textContent()).toBe(at);
@@ -109,9 +109,9 @@ test("scores in the scorecard add up", async ({ page }) => {
   await expect(cards).toHaveCount(2);
   for (let i = 0; i < 2; i++) {
     const card = cards.nth(i);
-    const total = Number((await card.locator("h3").textContent())!.match(/(\d+)(?:\/\d+)? \(/)![1]);
+    const total = Number((await card.locator("h3").textContent())!.match(/(\d+)(?:\/\d+| all out)? \(/)![1]);
     const bat = (await card.locator("table").first().locator("tbody tr td:nth-child(2)").allTextContents()).map(Number);
-    const extras = Number((await card.getByText(/^Extras/).textContent())!.replace(/\D/g, ""));
+    const extras = Number((await card.getByText(/^Extras/).textContent())!.match(/^Extras (\d+)/)![1]);
     expect(bat.reduce((a, b) => a + b, 0) + extras).toBe(total);
   }
 });

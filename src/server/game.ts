@@ -39,7 +39,7 @@ export function attemptsAt(u: Pick<User, "attempts" | "next_attempt_at" | "ads_d
 /** The date in India, where the ad limit resets at midnight. */
 const dayIn = (now: number) => new Date(now + 330 * MIN).toISOString().slice(0, 10);
 
-const USER = "id, name, attempts, next_attempt_at, ads_day::text as ads_day, ads_used";
+const USER = "id, name, team_name, attempts, next_attempt_at, ads_day::text as ads_day, ads_used";
 
 async function lockUser(tx: Db, id: string): Promise<{ user: User; now: number }> {
   const [row] = await tx<(User & { now: Date })[]>`select ${tx.unsafe(USER)}, clock_timestamp() as now from users where id = ${id} for update`;
@@ -60,7 +60,7 @@ async function changeAttempts(tx: Db, u: User, by: number, now: number, ad = fal
 
 type ReignRow = {
   id: string; number: number; user_id: string | null; name: string; team_name: string; batting: string[]; overs: string[];
-  defences: number; strength: number; started_at: Date; shield_until: Date | null; ended_at: Date | null;
+  defences: number; strength: number; started_at: Date; shield_until: Date | null; ended_at: Date | null; keeper: string | null;
 };
 
 async function currentReign(sql: Db): Promise<ReignRow> {
@@ -79,7 +79,7 @@ const championOf = (r: ReignRow, now: number): Champion => ({
   name: r.name, teamName: r.team_name, xi: playersOf(r.batting), defences: r.defences, since: ms(r.started_at), protectedUntil: shieldOf(r, now),
 });
 const opponentOf = (r: ReignRow, id: string | null): Opponent => ({
-  id, name: r.name, teamName: r.team_name, xi: playersOf(r.batting), lineup: { order: r.batting, overs: r.overs },
+  id, name: r.name, teamName: r.team_name, xi: playersOf(r.batting), lineup: { order: r.batting, overs: r.overs, keeper: r.keeper },
 });
 
 // ---------- Matches
@@ -92,6 +92,7 @@ type MatchRow = {
   every_bowler: boolean; decisions: Decision[]; started_at: Date; played_at: Date | null; due_at: Date | null;
   winner: Side | null; champion_score: string | null; challenger_score: string | null; margin: string | null; log: MatchLog | null;
   outcome: MatchOutcome | null; settled_at: Date | null; shield_until: Date | null;
+  champion_keeper: string | null; challenger_keeper: string | null;
 };
 
 /** One number per delivery that only the server can work out. */
@@ -100,8 +101,8 @@ export const ballSeed = (secret: Buffer): Seed => (innings, ball) => createHmac(
 function stored(r: MatchRow): StoredMatch {
   return {
     id: r.id, kind: "title", mode: r.mode, opponent: null, startedAt: ms(r.started_at),
-    champion: { name: r.champion_name, order: r.champion_order, overs: r.champion_overs },
-    challenger: { name: r.challenger_name, order: r.challenger_order, overs: r.challenger_overs }, teamName: r.team_name,
+    champion: { name: r.champion_name, order: r.champion_order, overs: r.champion_overs, keeper: r.champion_keeper },
+    challenger: { name: r.challenger_name, order: r.challenger_order, overs: r.challenger_overs, keeper: r.challenger_keeper }, teamName: r.team_name,
     face: r.face, call: r.call, tossWinner: r.toss_winner, battingFirst: r.batting_first,
     seed: ballSeed(r.secret), everyBowler: r.every_bowler, decisions: r.decisions,
     playedAt: r.played_at ? ms(r.played_at) : null, outcome: r.outcome, settledAt: r.settled_at ? ms(r.settled_at) : null,
@@ -207,8 +208,8 @@ async function settleOne(tx: Db, m: MatchRow, reign: ReignRow, at: Date): Promis
   await tx`update matches set outcome = 'won', settled_at = ${at}, shield_until = ${shield}, defences_before = ${reign.defences} where id = ${m.id}`;
   await tx`update reigns set ended_at = greatest(${at}, started_at) where id = ${reign.id}`;
   const [next] = await tx<ReignRow[]>`
-    insert into reigns (user_id, name, team_name, batting, overs, started_at, shield_until)
-    values (${m.user_id}, ${m.challenger_name}, ${m.team_name}, ${m.challenger_order}, ${m.challenger_overs}, ${at}, ${shield}) returning *`;
+    insert into reigns (user_id, name, team_name, batting, overs, keeper, started_at, shield_until)
+    values (${m.user_id}, ${m.challenger_name}, ${m.team_name}, ${m.challenger_order}, ${m.challenger_overs}, ${m.challenger_keeper}, ${at}, ${shield}) returning *`;
   return next!;
 }
 
@@ -313,8 +314,8 @@ export async function startMatch(sql: Sql, user: User, mode: MatchMode, xi: stri
 
     await changeAttempts(tx, me, -1, now);
     const [m] = await tx<{ id: string }[]>`
-      insert into matches (user_id, reign_id, mode, secret, champion_name, champion_order, champion_overs, challenger_name, team_name, challenger_order, challenger_overs, defences_before, face, started_at)
-      values (${me.id}, ${reign.id}, ${mode}, ${randomBytes(32)}, ${reign.name}, ${reign.batting}, ${reign.overs}, ${me.name}, ${teamName(me.name)}, ${plan.order}, ${plan.overs},
+      insert into matches (user_id, reign_id, mode, secret, champion_name, champion_order, champion_overs, champion_keeper, challenger_name, team_name, challenger_order, challenger_overs, challenger_keeper, defences_before, face, started_at)
+      values (${me.id}, ${reign.id}, ${mode}, ${randomBytes(32)}, ${reign.name}, ${reign.batting}, ${reign.overs}, ${reign.keeper}, ${me.name}, ${me.team_name ?? teamName(me.name)}, ${plan.order}, ${plan.overs}, ${plan.keeper ?? null},
         ${reign.defences}, ${randomInt(2) ? "heads" : "tails"}, ${new Date(now)})
       returning id`;
     return m!.id;
@@ -322,7 +323,15 @@ export async function startMatch(sql: Sql, user: User, mode: MatchMode, xi: stri
 }
 export const teamName = (name: string) => `${name}’s XI`;
 
-export const getMatch = (sql: Sql, user: User, id: string) => settled(sql, async () => show(await ownMatch(sql, user, id)));
+/** A player's own match, or anyone's once its result is confirmed, so a shared link opens for friends. */
+export const getMatch = (sql: Sql, user: User | null, id: string) =>
+  settled(sql, async () => {
+    const [r] = ID.test(id) ? await sql<MatchRow[]>`select * from matches where id = ${id}` : [];
+    if (!r) throw new GameError("notFound", "There’s no match at this address.");
+    if (user && r.user_id === user.id) return show(r);
+    if (!r.outcome) throw new GameError("notFound", "This match isn’t finished yet. Its result can be seen here once it’s confirmed.");
+    return { ...show(r), mine: false };
+  });
 
 export const call = (sql: Sql, user: User, id: string, coin: Coin) => change(sql, user, id, (m, now) => callToss(m, coin, (x, first) => started(x, first, now)));
 
@@ -355,8 +364,10 @@ export async function settle(sql: Sql, user: User, id: string): Promise<Match> {
 }
 
 async function reignRows(sql: Sql) {
-  return sql<(ReignRow & { took_from: string | null; lost_to: string | null })[]>`
-    select *, lag(name) over w as took_from, lead(name) over w as lost_to from reigns window w as (order by number) order by number desc limit ${REIGNS}`;
+  return sql<(ReignRow & { took_from: string | null; lost_to: string | null; reign_no: number })[]>`
+    select *, lag(name) over w as took_from, lead(name) over w as lost_to,
+      (row_number() over (partition by coalesce(user_id::text, name) order by number))::int as reign_no
+    from reigns window w as (order by number) order by number desc limit ${REIGNS}`;
 }
 export async function getReigns(sql: Sql): Promise<{ now: number; reigns: Reign[] }> {
   return settled(sql, async () => {
@@ -365,13 +376,13 @@ export async function getReigns(sql: Sql): Promise<{ now: number; reigns: Reign[
       now,
       reigns: rows.map((r) => ({
         id: r.id, name: r.name, teamName: r.team_name, xi: playersOf(r.batting), defences: r.defences, strength: r.strength,
-        from: ms(r.started_at), to: r.ended_at ? ms(r.ended_at) : null, tookFrom: r.took_from, lostTo: r.lost_to,
+        from: ms(r.started_at), to: r.ended_at ? ms(r.ended_at) : null, tookFrom: r.took_from, lostTo: r.lost_to, reignNo: r.reign_no,
       })),
     };
   });
 }
 
-const level = (x: number): PracticeTeam["level"] => (x < 30 ? "Easy" : x < 46 ? "Medium" : "Hard");
+const level = (x: number): PracticeTeam["level"] => (x < 33 ? "Easy" : x < 40 ? "Medium" : "Hard");
 export async function getPracticeTeams(sql: Sql): Promise<PracticeTeam[]> {
   return settled(sql, async () => {
     const rows = (await reignRows(sql)).filter((r) => r.ended_at !== null).sort((a, b) => a.strength - b.strength);
@@ -398,7 +409,7 @@ export async function getProfile(sql: Sql, user: User): Promise<Profile> {
     const lost = history.find((m) => m.outcome === "lost");
     return {
       now,
-      viewer: { name: me.name },
+      viewer: { name: me.name, teamName: me.team_name },
       titleWins: totals[0]!.won,
       bestReign: best[0]!.best,
       played: totals[0]!.played,
@@ -413,12 +424,21 @@ export async function getProfile(sql: Sql, user: User): Promise<Profile> {
   });
 }
 
-/** The current champion's board changes name too. Past reigns keep the name they were won under. */
+/** The current champion's board changes name too. Past reigns keep the name they were won under. A chosen team name stays. */
 export async function rename(sql: Sql, user: User, name: string) {
   await sql.begin(async (tx) => {
     await crownLock(tx);
-    await tx`update users set name = ${name} where id = ${user.id}`;
-    await tx`update reigns set name = ${name}, team_name = ${teamName(name)} where user_id = ${user.id} and ended_at is null`;
+    const [u] = await tx<{ team_name: string | null }[]>`update users set name = ${name} where id = ${user.id} returning team_name`;
+    await tx`update reigns set name = ${name}, team_name = ${u?.team_name ?? teamName(name)} where user_id = ${user.id} and ended_at is null`;
+  });
+}
+
+/** The name the user's XI plays under from now on, and on the current reign if they hold the crown. Null goes back to "<name>’s XI". */
+export async function setTeamName(sql: Sql, user: User, team: string | null) {
+  await sql.begin(async (tx) => {
+    await crownLock(tx);
+    const [u] = await tx<{ name: string }[]>`update users set team_name = ${team} where id = ${user.id} returning name`;
+    await tx`update reigns set team_name = ${team ?? teamName(u!.name)} where user_id = ${user.id} and ended_at is null`;
   });
 }
 

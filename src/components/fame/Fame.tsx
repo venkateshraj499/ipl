@@ -9,7 +9,7 @@ import { LoadError, LoadingRows, Notice } from "@/components/ui/States";
 import type { GameApi } from "@/lib/api/GameApi";
 import { useLoad } from "@/lib/api/GameProvider";
 import { withVs } from "@/lib/routes";
-import { formatDay, formatHeld, formatPrice, type Player, type Reign } from "@/lib/types";
+import { formatDay, formatHeld, formatPrice, ordinal, type Player, type Reign } from "@/lib/types";
 
 const useReigns = () => useLoad(useCallback((api: GameApi) => api.getReigns(), []));
 
@@ -53,7 +53,7 @@ export function HallOfFame() {
                 <span className="min-w-0">
                   <span className="flex items-center gap-2 font-display text-2xl font-semibold">{r.to === null && <Crown className="size-5 shrink-0 text-crown" />}<span>{r.teamName}</span></span>
                   <span className="block text-muted">
-                    {r.name}. {r.tookFrom ? `Took the crown from ${r.tookFrom}` : "The first champion"}{r.lostTo ? `, lost it to ${r.lostTo}` : ", still holds it"}.
+                    {r.name}{r.reignNo > 1 && `, ${ordinal(r.reignNo)} reign`}. {r.tookFrom ? `Took the crown from ${r.tookFrom}` : "The first champion"}{r.lostTo ? `, lost it to ${r.lostTo}` : ", still holds it"}.
                   </span>
                 </span>
                 <Defences n={r.defences} />
@@ -91,7 +91,7 @@ export function ReignDetail({ id }: { id: string }) {
             <div>
               {r.to === null && <p className="flex items-center gap-2 font-medium text-crown"><Crown className="size-5 text-crown" />Champion</p>}
               <h1 className="text-5xl">{r.teamName}</h1>
-              <p className="mt-1 text-lg text-muted">{r.name}</p>
+              <p className="mt-1 text-lg text-muted">{r.name}{r.reignNo > 1 && `, ${ordinal(r.reignNo)} reign`}</p>
             </div>
             <Defences n={r.defences} />
           </div>

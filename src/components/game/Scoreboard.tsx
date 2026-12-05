@@ -31,6 +31,7 @@ export type Side = {
 function Row({ side }: { side: Side }) {
   const { name, role, score, batting, label, crown = true } = side;
   const champ = role === "champion";
+  const allOut = score?.wickets === 10;
   return (
     <div className={`flex items-center justify-between gap-3 border-l-4 px-4 py-3 ${champ ? "border-crown" : "border-ball"}`}>
       <div className="min-w-0">
@@ -45,9 +46,9 @@ function Row({ side }: { side: Side }) {
       </div>
       {score ? (
         <div className="shrink-0 text-right">
-          <span className="sr-only">{`${score.runs} for ${score.wickets} in ${formatOvers(score.balls)} overs`}</span>
-          <span className="font-display text-5xl font-bold leading-none sm:text-6xl"><Plates text={`${score.runs}/${score.wickets}`} /></span>
-          <span className="mt-1 block text-sm text-muted" aria-hidden>{formatOvers(score.balls)} overs</span>
+          <span className="sr-only">{`${score.runs} ${allOut ? "all out" : `for ${score.wickets}`} in ${formatOvers(score.balls)} ${score.balls === 6 ? "over" : "overs"}`}</span>
+          <span className="font-display text-5xl font-bold leading-none sm:text-6xl"><Plates text={allOut ? `${score.runs}` : `${score.runs}/${score.wickets}`} /></span>
+          <span className="mt-1 block text-sm text-muted" aria-hidden>{allOut ? "all out, " : ""}{formatOvers(score.balls)} ov</span>
         </div>
       ) : (
         <p className="text-muted">Yet to bat</p>

@@ -2,7 +2,7 @@ import { GameError } from "@/lib/api/GameApi";
 import type { BowlPlan, Coin, Decision, Lineup, MatchMode } from "@/lib/types";
 import type { Sql } from "./db";
 import * as game from "./game";
-import { cleanName, signIn, signOut, type User, userFor } from "./users";
+import { cleanName, cleanTeamName, signIn, signOut, type User, userFor } from "./users";
 
 // Turns a request from the browser into a game call. Nothing in it is trusted.
 
@@ -23,8 +23,8 @@ const ids = (x: unknown, max: number): string[] => {
 };
 function lineup(x: unknown): Lineup | null {
   if (x === null || x === undefined) return null;
-  const { order, overs } = x as Record<string, unknown>;
-  const l = { order: ids(order, 11), overs: ids(overs, 20) };
+  const { order, overs, keeper } = x as Record<string, unknown>;
+  const l: Lineup = { order: ids(order, 11), overs: ids(overs, 20), keeper: keeper === undefined || keeper === null ? null : text(keeper, 20) };
   if (new Set(l.order).size !== l.order.length) throw bad();
   return l;
 }
@@ -55,7 +55,7 @@ export async function rpc(sql: Sql, session: Session, method: unknown, args: unk
     case "getBuild": return game.getBuild(sql, user, a === null ? null : text(a));
     case "saveDraft": return game.saveDraft(sql, me(), ids(a, 11), lineup(b));
     case "startMatch": return game.startMatch(sql, me(), oneOf<MatchMode>(a, ["full", "tactical"]), ids(b, 11), lineup(c));
-    case "getMatch": return game.getMatch(sql, me(), text(a));
+    case "getMatch": return game.getMatch(sql, user, text(a));
     case "callToss": return game.call(sql, me(), text(a), oneOf<Coin>(b, ["heads", "tails"]));
     case "chooseInnings": return game.choose(sql, me(), text(a), oneOf(b, ["bat", "bowl"] as const));
     case "decide": return game.decide(sql, me(), text(a), decision(b));
@@ -71,6 +71,7 @@ export async function rpc(sql: Sql, session: Session, method: unknown, args: unk
       return null;
     }
     case "rename": return game.rename(sql, me(), cleanName(text(a, 60)));
+    case "setTeamName": return game.setTeamName(sql, me(), cleanTeamName(a === null ? null : text(a, 90)));
     case "signOut":
       await signOut(sql, session.token);
       session.clear();

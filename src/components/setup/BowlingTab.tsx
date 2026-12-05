@@ -102,7 +102,7 @@ export function BowlingTab({ overs, xi, names, onChange }: Props) {
                   >
                     <span className="min-w-0 flex-1">
                       <span className={`block font-medium ${off ? "text-muted" : ""}`}>{p.name}</span>
-                      <span className="block text-sm text-muted">{p.bowling}</span>
+                      <span className="block text-sm text-muted">{p.bowling}{p.partTime && ", part-time"}</span>
                     </span>
                     <span className="text-right text-sm">
                       <span className={`block font-display text-xl font-semibold leading-none ${off ? "text-muted" : ""}`}><span className="sr-only">Rating </span>{p.bowlPhase![phaseOf(open)]}</span>

@@ -7,11 +7,16 @@ import { GameError } from "./GameApi";
 
 // Practice matches and teams being built, kept in this browser.
 
-export type PracticeMatch = StoredMatch<number>;
+export type PracticeMatch = StoredMatch<number> & { engine?: number };
 type Local = { draft: string[]; lineup: Lineup | null; practiceDraft: string[]; practiceLineup: Lineup | null; matches: PracticeMatch[] };
 
 const KEY = "cricket-crown";
 const KEEP = 20;
+/**
+ * Practice matches are replayed from their seed, so a change to the engine or the ratings would change their scores.
+ * Raise this when that happens: matches from before are dropped rather than shown with a different result.
+ */
+export const ENGINE = 2;
 
 const known = (ids: unknown): string[] => (Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string" && isPlayer(id)) : []);
 /** Forgets a line-up or match that names a player who has left the catalogue. */
@@ -26,7 +31,7 @@ export function settlePractice(m: PracticeMatch, now: number): PracticeMatch {
 export function loadLocal(now = Date.now()): Local {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Local>;
-    const playable = (m: PracticeMatch) => lineup(m.champion) && lineup(m.challenger);
+    const playable = (m: PracticeMatch) => (m.engine ?? 1) === ENGINE && lineup(m.champion) && lineup(m.challenger);
     return {
       draft: known(s.draft), lineup: lineup(s.lineup), practiceDraft: known(s.practiceDraft), practiceLineup: lineup(s.practiceLineup),
       matches: (s.matches ?? []).filter(playable).map((m) => (m.outcome || now - m.startedAt <= ABANDONED ? m : settlePractice(finished(m), m.startedAt + ABANDONED))),
@@ -53,7 +58,7 @@ export function newPractice(b: BuildState, vs: string, mode: MatchMode, viewer: 
   const seed = Math.floor(Math.random() * 2 ** 31);
   const me = viewer ?? "You";
   return {
-    id: `p${now.toString(36)}${(seed % 1296).toString(36)}`, kind: "practice", mode, opponent: vs, startedAt: now,
+    id: `p${now.toString(36)}${(seed % 1296).toString(36)}`, kind: "practice", mode, opponent: vs, startedAt: now, engine: ENGINE,
     champion: { name: b.opponent.name, ...(b.opponent.lineup ?? autoLineup(b.opponent.xi)) }, challenger: { name: me, ...plan }, teamName: `${me}’s XI`,
     face: seed % 2 ? "heads" : "tails", call: null, tossWinner: null, battingFirst: null,
     seed, everyBowler: false, decisions: [], playedAt: null, outcome: null, settledAt: null, shieldUntil: null, defencesBefore: 0,

@@ -9,7 +9,7 @@ import { Toast } from "@/components/ui/Toast";
 import { useBuild, useGame } from "@/lib/api/GameProvider";
 import { shortNames } from "@/lib/names";
 import { withVs } from "@/lib/routes";
-import { autoOrder, autoOvers, reconcile } from "@/lib/rules/lineup";
+import { autoOrder, autoOvers, keeperOf, reconcile } from "@/lib/rules/lineup";
 import { teamIssues } from "@/lib/rules/team";
 import type { BuildState, Lineup, Player } from "@/lib/types";
 import { BattingTab } from "./BattingTab";
@@ -90,7 +90,7 @@ function SetupReady({ xi, saved, vs }: { xi: Player[]; saved: Lineup | null; vs:
           <Button variant="quiet" className="ml-auto" onClick={auto}>Auto-arrange</Button>
         </div>
         <Tabs.Content value="batting" className="pt-4">
-          <BattingTab order={lineup.order} byId={byId} onChange={(order) => save({ ...lineup, order })} />
+          <BattingTab order={lineup.order} byId={byId} onChange={(order) => save({ ...lineup, order })} keeper={keeperOf(xi, lineup)} onKeeper={(keeper) => save({ ...lineup, keeper })} />
         </Tabs.Content>
         <Tabs.Content value="bowling" className="pt-4">
           <BowlingTab overs={lineup.overs} xi={xi} names={names} onChange={(overs) => save({ ...lineup, overs })} />

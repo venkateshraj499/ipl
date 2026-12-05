@@ -3,17 +3,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { RingTimer } from "@/components/ui/Timer";
+import { callSpan } from "@/lib/match/tactics";
 import { useSettings } from "@/lib/settings";
 import type { BatPoint, BowlPlan, BowlPoint, Decision, DecisionPoint, Intent } from "@/lib/types";
 
-const INTENT: Record<Intent, string> = { defend: "Defend", balanced: "Balanced", attack: "Attack" };
-const PLAN: Record<BowlPlan, string> = { attack: "Attack", contain: "Contain", variation: "Variation" };
+export const INTENT: Record<Intent, string> = { defend: "Defend", balanced: "Balanced", attack: "Attack" };
+export const PLAN: Record<BowlPlan, string> = { attack: "Attack", contain: "Contain", variation: "Variation" };
 const option = "flex min-h-14 w-full flex-col justify-center rounded-md border px-3 py-2 text-left has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-chalk";
 const tone = (on: boolean) => (on ? "border-chalk bg-board-raised" : "border-control hover:bg-board-raised");
 
 type Props = { point: DecisionPoint; nameOf: (id: string) => string; everyBowler: boolean; onDecide: (d: Decision) => void; onEveryBowler: (on: boolean) => void; busy: boolean };
 
 /** One tactical call. When time runs out, whatever is selected is played. */
+/** "Overs 7 to 12": a batting or bowling plan lasts until the next call. Picking only the bowler is for one over. */
+function when(point: DecisionPoint): string {
+  if (point.superOver) return "Super Over";
+  const [from, to] = point.kind === "bowl" && point.plans.length === 0 ? [point.over, point.over] : callSpan(point.over);
+  return from === to ? `Over ${from + 1}` : `Overs ${from + 1} to ${to + 1}`;
+}
+
 export function DecisionCard({ point, nameOf, everyBowler, onDecide, onEveryBowler, busy }: Props) {
   const seconds = useSettings((s) => s.decisionSeconds);
   const [endsAt, setEndsAt] = useState<number | null>(null);
@@ -34,7 +42,7 @@ export function DecisionCard({ point, nameOf, everyBowler, onDecide, onEveryBowl
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 ref={heading} tabIndex={-1} className="text-3xl outline-none">{point.kind === "bat" ? "How will you bat?" : "Who bowls?"}</h2>
-          <p className="text-muted">{point.superOver ? "Super Over" : `Over ${point.over + 1}`}. {point.situation}.</p>
+          <p className="text-muted">{when(point)}. {point.situation}.</p>
         </div>
         {seconds > 0 && <RingTimer endsAt={endsAt} totalMs={seconds * 1000} onEnd={onEnd} />}
       </div>

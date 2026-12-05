@@ -23,7 +23,7 @@ export function InningsBreak({ inn, match, nextUp, nameOf, onNext }: Props) {
           {tied ? "Scores level. Super Over" : `${up} ${verb(up, "needs", "need")} ${nextUp.target} to win`}
         </h2>
         <p className="text-muted">
-          {tied ? `One over each. ${up} ${verb(up, "bats", "bat")} first, and two wickets end it.` : `${team} ${verb(team, "finishes", "finish")} on ${scoreText(inn.score)} from ${formatOvers(inn.score.balls)} overs.`}
+          {tied ? `One over each. ${up} ${verb(up, "bats", "bat")} first, and two wickets end it.` : (inn.score.wickets === 10 ? `${team} ${verb(team, "is", "are")} all out for ${inn.score.runs} (${formatOvers(inn.score.balls)} ov).` : `${team} ${verb(team, "finishes", "finish")} on ${scoreText(inn.score)} (${formatOvers(inn.score.balls)} ov).`)}
         </p>
       </div>
       {!inn.superOver && (

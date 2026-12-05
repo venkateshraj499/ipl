@@ -34,6 +34,8 @@ export interface GameApi {
 
   signIn(displayName: string): Promise<void>;
   rename(displayName: string): Promise<void>;
+  /** Null goes back to "<name>’s XI". */
+  setTeamName(teamName: string | null): Promise<void>;
   signOut(): Promise<void>;
   claimAdAttempt(): Promise<void>;
   /** Calls back when server state may have changed. Returns an unsubscribe function. */

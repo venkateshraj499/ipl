@@ -46,6 +46,10 @@ function ratings(a: Area, l: Lineup, squad: Map<string, Player>) {
     : l.overs.slice(PHASES[a.phase]!.from, PHASES[a.phase]!.to).map((id) => ({ id, rating: squad.get(id)!.bowlPhase![a.phase]! }));
 }
 
+/** The average rating of each part of a lineup, as the plan stands. */
+export const onPaper = (l: Lineup, squad: Map<string, Player>) =>
+  AREAS.map((a) => ({ id: a.id, name: a.name, rating: Math.round(mean(ratings(a, l, squad).map((x) => x.rating))) }));
+
 /**
  * Replays a finished match to find what decided it. The same match always gives the same answer.
  * `pause` is awaited often so a screen can stay responsive.
@@ -184,7 +188,12 @@ export function momentText(m: Moment, chances: ChancePoint[], match: Match, name
   const chance = `Your chance of winning ${up ? "rose" : "fell"} from ${percent(m.before)} to ${percent(m.after)}.`;
   const start = chances[m.from]!;
   const log = match.log!;
-  if (chances[m.to]!.innings === 2) return { when: "The Super Over", what: "Scores were level after 20 overs each.", chance };
+  if (chances[m.to]!.innings === 2) {
+    const so = log.innings.filter((i) => i.superOver).slice(-2);
+    const said = so.map((i) => `${i.batting === "challenger" ? "you" : match.champion.name} made ${i.score.runs}/${i.score.wickets}`).join(", ");
+    const what = `Scores were level after 20 overs each. In the Super Over, ${said}.`;
+    return { when: "The Super Over", what, chance };
+  }
   const innings = log.innings[start.innings]!;
   const mine = innings.batting === "challenger";
   const who = mine ? "You" : match.champion.name;

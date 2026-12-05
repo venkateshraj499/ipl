@@ -34,12 +34,12 @@ export function Practice() {
         <p className="max-w-prose text-lg">Play as often as you like. It’s free, needs no sign-in, and the crown isn’t at stake.</p>
       </div>
       <ul className="grid gap-4 md:grid-cols-2">
-        {state.data.map((t) => (
+        {state.data.map((t, i) => (
           <li key={t.id} className="flex min-w-0 flex-col gap-3 rounded-md bg-board p-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="text-3xl">{t.teamName}</h2>
-                {t.defences === null ? t.level === "Easy" && <p className="text-muted">A gentle first match</p> : <p className="text-muted">Past champion, {t.defences} title {t.defences === 1 ? "defence" : "defences"}</p>}
+                {t.defences === null ? i === 0 && t.level === "Easy" && <p className="text-muted">A gentle first match</p> : <p className="text-muted">Past champion, {t.defences} title {t.defences === 1 ? "defence" : "defences"}</p>}
               </div>
               <Level level={t.level} />
             </div>

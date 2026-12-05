@@ -7,6 +7,7 @@ import { Crown } from "@/components/game/Crown";
 import { XIList } from "@/components/game/XIList";
 import { HowSheet } from "@/components/shell/HowSheet";
 import { SignInSheet } from "@/components/shell/SignInSheet";
+import { TeamNameSheet } from "@/components/shell/TeamNameSheet";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
 import { LoadError, LoadingRows } from "@/components/ui/States";
@@ -42,6 +43,7 @@ function Ready({ p, reload }: { p: ProfileData; reload: () => void }) {
   const { api } = useGame();
   const [signIn, setSignIn] = useState(false);
   const [rename, setRename] = useState(false);
+  const [team, setTeam] = useState(false);
   const [how, setHow] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [toast, setToast] = useState({ open: false, message: "" });
@@ -65,9 +67,15 @@ function Ready({ p, reload }: { p: ProfileData; reload: () => void }) {
         <div className="flex flex-col gap-1">
           {p.reign && <p className="flex items-center gap-2 font-medium text-crown"><Crown className="size-5 text-crown" />Champion</p>}
           <h1 className="text-5xl sm:text-6xl">{p.viewer ? p.viewer.name : "Guest"}</h1>
+          {p.viewer && <p className="text-lg text-muted">Plays as <span className="text-chalk">{p.viewer.teamName ?? `${p.viewer.name}’s XI`}</span></p>}
           {!p.viewer && <p className="max-w-prose text-lg">Sign in to challenge for the crown and keep your record.</p>}
         </div>
-        {p.viewer ? <Button variant="secondary" onClick={() => setRename(true)}>Change name</Button> : <Button onClick={() => setSignIn(true)}>Sign in</Button>}
+        {p.viewer ? (
+          <div className="flex flex-wrap gap-3">
+            <Button variant="secondary" onClick={() => setTeam(true)}>{p.viewer.teamName ? "Change team name" : "Name your team"}</Button>
+            <Button variant="secondary" onClick={() => setRename(true)}>Change name</Button>
+          </div>
+        ) : <Button onClick={() => setSignIn(true)}>Sign in</Button>}
       </div>
 
       {p.reign && (
@@ -87,10 +95,10 @@ function Ready({ p, reload }: { p: ProfileData; reload: () => void }) {
         <div className="flex flex-col gap-10">
           <Section id="record" title="Record">
             <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-md bg-rule sm:grid-cols-4">
-              {([["Title wins", p.titleWins], ["Best reign", p.bestReign], ["Matches", p.played], ["Won", p.won]] as const).map(([k, v]) => (
+              {([["Title wins", p.titleWins, ""], ["Best reign", p.bestReign, p.bestReign === 1 ? "defence" : "defences"], ["Matches", p.played, ""], ["Won", p.won, ""]] as const).map(([k, v, unit]) => (
                 <div key={k} className="bg-board p-4">
                   <dt className="text-muted">{k}</dt>
-                  <dd className="font-display text-4xl font-semibold">{v}</dd>
+                  <dd className="font-display text-4xl font-semibold">{v}{unit && <span className="pl-1.5 font-body text-base font-normal text-muted">{unit}</span>}</dd>
                 </div>
               ))}
             </dl>
@@ -151,6 +159,7 @@ function Ready({ p, reload }: { p: ProfileData; reload: () => void }) {
           <Button full variant="secondary" onClick={() => setLeaving(false)}>Stay signed in</Button>
         </div>
       </Sheet>
+      {p.viewer && <TeamNameSheet key={`team-${p.viewer.teamName}`} name={p.viewer.name} current={p.viewer.teamName} open={team} onOpenChange={setTeam} onDone={() => { say("Team name saved"); reload(); }} />}
       {p.viewer && <RenameSheet key={p.viewer.name} name={p.viewer.name} open={rename} onOpenChange={setRename} onDone={() => say("Name changed")} />}
       <Toast open={toast.open} onOpenChange={(open) => setToast({ ...toast, open })} message={toast.message} />
     </div>

@@ -13,14 +13,16 @@ import { LoadError, LoadingRows, Notice } from "@/components/ui/States";
 import { Countdown } from "@/components/ui/Timer";
 import type { GameApi } from "@/lib/api/GameApi";
 import { useGame, useLoad } from "@/lib/api/GameProvider";
-import { bowlOvers, figures, performers, scorecard } from "@/lib/match/summary";
+import { bowlOvers, figures, heroLine, performers } from "@/lib/match/summary";
 import { resultText, tossText } from "@/lib/match/view";
 import { shortNames } from "@/lib/names";
 import { withVs } from "@/lib/routes";
 import { TITLE_RULES } from "@/lib/rules/title";
 import type { Match, Side } from "@/lib/types";
+import { TeamNameSheet } from "@/components/shell/TeamNameSheet";
 import { ShareSheet } from "./ShareSheet";
 import { Summary } from "./Summary";
+import { YourCalls } from "./YourCalls";
 
 export function Result({ id }: { id: string }) {
   const fetch = useCallback((api: GameApi) => api.getMatch(id), [id]);
@@ -39,6 +41,12 @@ function words(m: Match): Words {
   const { name } = m.champion;
   const by = resultText(m);
   if (m.kind === "practice") return { title: won ? "Practice won" : "Practice lost", text: `${by}. Nothing was at stake.`, tone: "plain" };
+  if (!m.mine) {
+    // A friend's match, opened from a shared link.
+    if (m.outcome === "exhibition") return { title: "Exhibition match", text: `${by}. Someone else took the crown first, so it didn’t count.`, tone: "plain" };
+    if (won) return { title: "Dethroned!", text: `${by}. ${m.challenger.name} took the crown from ${name}.`, tone: "plain" };
+    return { title: "Crown defended", text: `${by}. Title defence number ${m.defencesBefore + 1} for ${name}.`, tone: "plain" };
+  }
   if (m.outcome === "exhibition") return { title: "Crown already taken", text: `Someone else beat ${name} while you were playing, so this match doesn’t count.${TITLE_RULES.limitAttempts ? " Your attempt is back." : ""} ${by}.`, tone: "plain" };
   if (won && m.outcome === null) return { title: `You’ve beaten ${name}`, text: `${by}.`, tone: "plain" };
   if (won) return { title: "Dethroned!", text: `${by}. You’re the new No. 1.`, tone: "win" };
@@ -57,7 +65,7 @@ function sides(m: Match): [BoardSide, BoardSide] {
 }
 
 /** The one full-screen moment in the game: the title changing hands. Shown once per win. */
-function CrownMoment({ match }: { match: Match }) {
+function CrownMoment({ match, onShare }: { match: Match; onShare: () => void }) {
   const key = `cricket-crown-seen-${match.id}`;
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -80,7 +88,10 @@ function CrownMoment({ match }: { match: Match }) {
           <div className="rise flex flex-col items-center gap-3" style={{ animationDelay: "650ms" }}>
             <Dialog.Title className="font-display text-7xl font-bold leading-[0.95] sm:text-8xl">You’re No. 1</Dialog.Title>
             <Dialog.Description className="max-w-md text-lg">You took the crown from {match.champion.name}. Your XI now plays every challenger for you.</Dialog.Description>
-            <Dialog.Close asChild><Button className="mt-4">See the result</Button></Dialog.Close>
+            <div className="mt-4 flex flex-wrap justify-center gap-3">
+              <Button onClick={() => { setOpen(false); onShare(); }}>Share your win</Button>
+              <Dialog.Close asChild><Button variant="secondary">See the result</Button></Dialog.Close>
+            </div>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
@@ -92,6 +103,8 @@ function ResultReady({ match }: { match: Match }) {
   const { api } = useGame();
   const router = useRouter();
   const [share, setShare] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const [named, setNamed] = useState(false);
   const [failed, setFailed] = useState(false);
   const log = match.log!;
   const names = useMemo(() => shortNames(match.players), [match.players]);
@@ -118,7 +131,12 @@ function ResultReady({ match }: { match: Match }) {
     router.push(`/match/${match.id}`);
   }
 
-  const actions = match.kind === "practice" ? (
+  const actions = !match.mine ? (
+    <>
+      <ButtonLink href="/">Take the crown yourself</ButtonLink>
+      <ButtonLink href="/practice" variant="secondary">Practise first</ButtonLink>
+    </>
+  ) : match.kind === "practice" ? (
     <>
       <ButtonLink href={withVs("/match/preview", match.opponent)}>Play again</ButtonLink>
       <ButtonLink href={withVs("/build", match.opponent)} variant="secondary">Change your XI</ButtonLink>
@@ -140,7 +158,7 @@ function ResultReady({ match }: { match: Match }) {
 
   return (
     <div className="flex flex-col gap-8 py-8">
-      {w.tone === "win" && <CrownMoment match={match} />}
+      {w.tone === "win" && <CrownMoment match={match} onShare={() => setShare(true)} />}
       <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
         <div className="flex flex-col gap-5 lg:justify-center">
           <div className="flex flex-col gap-3">
@@ -161,9 +179,15 @@ function ResultReady({ match }: { match: Match }) {
           )}
           {failed && <p role="alert" className="text-ball-text">The result isn’t confirmed yet. <button type="button" className="underline underline-offset-4" onClick={settle}>Try again</button></p>}
           <div className="flex flex-wrap gap-3">{actions}</div>
+          {w.tone === "win" && match.outcome === "won" && (
+            <p role="status" className="max-w-md text-muted">
+              {named ? "Team name saved. It’s on the Hall of Fame now." : "Give your XI a name for the Hall of Fame."}{" "}
+              <button type="button" className="min-h-11 font-semibold text-chalk underline underline-offset-4" onClick={() => setNaming(true)}>{named ? "Change it" : "Name your team"}</button>
+            </p>
+          )}
           <div className="flex flex-wrap gap-x-5">
-            {!(won && match.kind === "title" && match.outcome === "won") && <Button variant="quiet" disabled={waiting} onClick={() => setShare(true)}>Share</Button>}
-            <Button variant="quiet" onClick={replay}>Watch again</Button>
+            {!(match.mine && won && match.kind === "title" && match.outcome === "won") && <Button variant="quiet" disabled={waiting} onClick={() => setShare(true)}>Share</Button>}
+            {match.mine && <Button variant="quiet" onClick={replay}>Watch again</Button>}
           </div>
         </div>
         <div className="flex flex-col gap-4">
@@ -172,27 +196,31 @@ function ResultReady({ match }: { match: Match }) {
           <Performers match={match} nameOf={nameOf} star={star.name} />
         </div>
       </div>
-      <Summary match={match} nameOf={nameOf} />
+      {match.mine && <Summary match={match} nameOf={nameOf} />}
+      {match.mine && match.mode === "tactical" && <YourCalls innings={log.innings} nameOf={nameOf} />}
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <Worm innings={log.innings} names={{ champion: match.champion.name, challenger: match.challenger.name }} />
         <MatchTabs match={match} innings={log.innings} nameOf={nameOf} live={false} />
       </div>
       <ShareSheet match={match} open={share} onOpenChange={setShare} />
+      {w.tone === "win" && match.outcome === "won" && (
+        <TeamNameSheet
+          name={match.challenger.name} current={null}
+          open={naming} onOpenChange={setNaming} onDone={() => setNamed(true)}
+        />
+      )}
     </div>
   );
 }
 
 function Performers({ match, nameOf, star }: { match: Match; nameOf: (id: string) => string; star: string }) {
   const main = match.log!.innings.filter((i) => !i.superOver);
-  const lines = main.map((i) => scorecard(i.balls, match[i.batting].order));
-  const id = match.log!.result!.playerOfMatch;
-  const bat = lines.flatMap((c) => c.batting).find((b) => b.id === id && b.balls > 0);
-  const bowl = lines.flatMap((c) => c.bowling).find((b) => b.id === id);
+  const did = heroLine(match.log!.innings, (i) => match[i.batting].order, match.log!.result!.playerOfMatch);
   return (
     <section aria-label="Best players" className="rounded-md bg-board p-4">
       <p className="text-muted">Player of the match</p>
       <p className="font-display text-3xl font-semibold">
-        {star} <span className="text-xl text-muted">{[bat && `${bat.runs} (${bat.balls})`, bowl && `${bowl.wickets}/${bowl.runs}`].filter(Boolean).join(", ")}</span>
+        {star} <span className="text-xl text-muted">{did}</span>
       </p>
       <div className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
         {main.map((i) => {

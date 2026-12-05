@@ -34,7 +34,9 @@ function traits(i: string) {
     }
   }
   if (canBowl(i)) {
-    w.phaseRating.forEach((x, k) => { if (x - w.rating >= 3 && x >= 72) good.push(`Bowls best in the ${PHASE[k]}`); if (w.rating - x >= 3 && x < 80) weak.push(`Less effective bowling in the ${PHASE[k]}`); });
+    // Elite in every phase reads better than "best at the death" for a bowler who is 93 in the powerplay.
+    if (Math.min(...w.phaseRating) >= 92) good.push("Strong in every phase");
+    else w.phaseRating.forEach((x, k) => { if (x - w.rating >= 3 && x >= 72) good.push(`Bowls best in the ${PHASE[k]}`); if (w.rating - x >= 3 && x < 80) weak.push(`Less effective bowling in the ${PHASE[k]}`); });
     const g = groupOf(a);
     for (const [h, name] of [["R", "right-handers"], ["L", "left-handers"]] as const) {
       const edge = -(g ? (R.handType[`${h}|${g}`] ?? 0) : 0) + (R.matchups[i]!.bowl[h]?.v ?? 0);
@@ -57,7 +59,7 @@ const catalogue = pool.map((i) => {
     bowling: bowls ? a.style!.label : null, partTime, priceCr: price[i]!,
     rating: rating[i]!, bat: b.rating, bowl: bowls ? w.rating : null, batPhase: b.phaseRating, bowlPhase: bowls ? w.phaseRating : null,
     position: r1(pos), spot: pos <= 2.6 ? "Opener" : pos <= 4.4 ? "Top order" : pos <= 6 ? "Middle order" : pos <= 7.6 ? "Finisher" : "Lower order",
-    career: { matches: p.matches, from: Math.min(...p.seasons), to: Math.max(...p.seasons), seasons: p.seasons.length, runs: br, balls: bf, average: bo ? r1(br / bo) : null, strikeRate: bf ? r1((100 * br) / bf) : null, wickets: ww, overs: r1(wb / 6), economy: wb >= 60 ? r1((6 * wr) / wb) : null, bowlingAverage: ww >= 5 ? r1(wr / ww) : null, awards: p.potm },
+    career: { matches: p.matches, from: Math.min(...p.seasons), to: Math.max(...p.seasons), seasons: p.seasons.length, runs: br, balls: bf, average: bo ? r1(br / bo) : null, strikeRate: bf ? r1((100 * br) / bf) : null, wickets: ww, overs: r1(wb / 6), economy: wb >= 60 ? r1((6 * wr) / wb) : null, bowlingAverage: ww >= 5 ? r1(wr / ww) : null, awards: p.potm, stumpings: p.stumpings ?? 0 },
     strengths: t.good, weaknesses: t.weak,
   };
 }).sort((x, y) => y.priceCr - x.priceCr || y.rating - x.rating || x.name.localeCompare(y.name));
@@ -120,7 +122,7 @@ const T = makeTeam(arjun.map((i) => players.get(i)!));
 
 // Teams to practise against. Each shares no player with the one before, and the last none with Arjun's.
 const PRACTICE: [string, string, string[]][] = [
-  ["house", "Best IPL XI", ["Chris Gayle", "Virat Kohli", "MS Dhoni"]],
+  ["house", "Big Three XI", ["Chris Gayle", "Virat Kohli", "MS Dhoni"]],
   ["powerplay", "Powerplay XI", ["David Warner", "Rohit Sharma", "Dinesh Karthik", "Rashid Khan"]],
   ["spin", "Spin XI", ["Sunil Narine", "KL Rahul", "Yuzvendra Chahal", "Piyush Chawla"]],
   ["finishers", "Finishers XI", ["Jos Buttler", "Andre Russell", "Kieron Pollard"]],

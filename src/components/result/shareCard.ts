@@ -1,5 +1,5 @@
-import { xiOf } from "@/lib/names";
-import { scoreText } from "@/lib/match/summary";
+import { shortNames, xiOf } from "@/lib/names";
+import { matchStars, scoreText } from "@/lib/match/summary";
 import { byMargin } from "@/lib/match/view";
 import { formatOvers, type Match, type Side } from "@/lib/types";
 
@@ -83,8 +83,8 @@ function xiColumn(c: CanvasRenderingContext2D, m: Match, side: Side, x: number, 
   });
 }
 
-/** Draws the share image. Everything on it is text and shapes: no photos or logos. */
-export async function drawShareCard(canvas: HTMLCanvasElement, m: Match, format: Format) {
+/** Draws the share image. Everything on it is text and shapes: no photos or logos. `site` is the address printed at the bottom. */
+export async function drawShareCard(canvas: HTMLCanvasElement, m: Match, format: Format, site = location.host) {
   await Promise.all(['700 80px "Barlow Condensed"', '600 48px "Barlow Condensed"', '500 26px "Barlow"'].map((f) => document.fonts.load(f)));
   const { width, height } = FORMATS[format];
   canvas.width = width;
@@ -121,17 +121,33 @@ export async function drawShareCard(canvas: HTMLCanvasElement, m: Match, format:
   scoreRow(c, m, first, pad, y, main, h);
   scoreRow(c, m, second, pad, y + h + 8, main, h);
   const so = m.log!.innings.slice(2);
+  c.textAlign = "left";
+  c.textBaseline = "top";
+  let below = y + h * 2 + 22;
   if (so.length) {
     const last = so.slice(-2);
-    c.textAlign = "left";
-    c.textBaseline = "top";
     c.font = body(26);
     c.fillStyle = C.muted;
-    c.fillText(`Super Over: ${last.map((i) => `${m[i.batting].name} ${scoreText(i.score)}`).join(", ")}`, pad, y + h * 2 + 22);
+    c.fillText(`Super Over: ${last.map((i) => `${m[i.batting].name} ${scoreText(i.score)}`).join(", ")}`, pad, below);
+    below += 40;
   }
+  const names = shortNames(m.players);
+  const stars = matchStars(m.log!.innings, (i) => m[i.batting].order, (id) => names.get(id) ?? id);
+  c.fillStyle = C.chalk;
+  fit(c, stars, main, (p) => body(p, 600), 28);
+  c.fillText(stars, pad, below);
+  below += 44;
+  // Where to play, so a friend who gets the image can find the game.
+  c.textBaseline = "alphabetic";
+  c.fillStyle = C.muted;
+  c.font = body(square ? 26 : 22);
+  c.textAlign = square ? "right" : "left";
+  c.fillText(`Play at ${site}`, square ? width - pad : pad, height - (square ? 24 : 26));
+  c.textAlign = "left";
+  c.textBaseline = "top";
   if (square) {
-    const cy = y + h * 2 + (so.length ? 70 : 44);
-    const step = Math.min(34, (height - cy - 40) / 12);
+    const cy = below;
+    const step = Math.min(34, (height - cy - 56) / 12);
     xiColumn(c, m, first, pad, cy, main / 2 - 20, step, step * 0.76);
     xiColumn(c, m, second, pad + main / 2 + 10, cy, main / 2 - 20, step, step * 0.76);
   } else {

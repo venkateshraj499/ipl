@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSettings } from "@/lib/settings";
 import type { BallEvent, InningsLog, MatchLog } from "@/lib/types";
 
 /** One moment shown to the viewer. `break` follows every innings but the last; `end` follows the result. */
@@ -42,7 +43,9 @@ export function usePlayback(id: string, log: MatchLog, startAtEnd: boolean) {
       return start;
     }
   });
-  const [speed, setSpeed] = useState<number>(1);
+  const speed = useSettings((s) => s.speed);
+  const setSettings = useSettings((s) => s.set);
+  const setSpeed = useCallback((n: number) => setSettings({ speed: n }), [setSettings]);
   const [paused, setPaused] = useState(false);
 
   const go = useCallback((n: number) => {
