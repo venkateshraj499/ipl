@@ -21,6 +21,7 @@ import { withVs } from "@/lib/routes";
 import { TITLE_RULES } from "@/lib/rules/title";
 import type { Match, Side } from "@/lib/types";
 import { TeamNameSheet } from "@/components/shell/TeamNameSheet";
+import { SetupClock, SetupLink } from "@/components/defend/SetupClock";
 import { ShareSheet } from "./ShareSheet";
 import { Summary } from "./Summary";
 import { YourCalls } from "./YourCalls";
@@ -91,9 +92,10 @@ function CrownMoment({ match, onShare }: { match: Match; onShare: () => void }) 
           <Crown className="crown-drop size-40 text-crown sm:size-56" />
           <div className="rise flex flex-col items-center gap-3" style={{ animationDelay: "650ms" }}>
             <Dialog.Title className="font-display text-7xl font-bold leading-[0.95] sm:text-8xl">You’re No. 1</Dialog.Title>
-            <Dialog.Description className="max-w-md text-lg">You took the crown from {match.champion.name}. Now choose the ground you defend it on, and the XI to defend with.</Dialog.Description>
+            <Dialog.Description className="max-w-md text-lg">You took the crown from {match.champion.name}. Now pick the ground you defend it on. If you don’t in time, one is picked for you.</Dialog.Description>
+            <SetupClock className="w-full" />
             <div className="mt-4 flex flex-wrap justify-center gap-3">
-              {match.outcome === "won" && <ButtonLink href="/defend">Prepare your ground</ButtonLink>}
+              <SetupLink />
               <Button variant="secondary" onClick={() => { setOpen(false); onShare(); }}>Share your win</Button>
               <Dialog.Close asChild><Button variant="secondary">See the result</Button></Dialog.Close>
             </div>
@@ -115,7 +117,8 @@ function ResultReady({ match }: { match: Match }) {
   const names = useMemo(() => shortNames(match.players), [match.players]);
   const nameOf = useCallback((id: string) => names.get(id) ?? id, [names]);
   const won = log.result!.winner === "challenger";
-  const waiting = match.kind === "title" && won && match.outcome === null;
+  // Confirmed the moment this page asks, so only for an instant.
+  const confirming = match.kind === "title" && won && match.outcome === null;
   const w = words(match);
   const star = match.players.find((p) => p.id === log.result!.playerOfMatch)!;
 
@@ -124,8 +127,8 @@ function ResultReady({ match }: { match: Match }) {
     api.settle(match.id).then(() => setFailed(false), () => setFailed(true));
   }, [api, match.id]);
   useEffect(() => {
-    if (match.outcome === null && !waiting) settle();
-  }, [match.outcome, waiting, settle]);
+    if (match.outcome === null) settle();
+  }, [match.outcome, settle]);
 
   function replay() {
     try {
@@ -151,8 +154,8 @@ function ResultReady({ match }: { match: Match }) {
     <ButtonLink href="/build">Challenge the new champion</ButtonLink>
   ) : won ? (
     <>
-      {match.outcome === "won" && <ButtonLink href="/defend">Prepare your ground</ButtonLink>}
-      <Button variant={match.outcome === "won" ? "secondary" : "primary"} disabled={waiting} onClick={() => setShare(true)}>Share your win</Button>
+      <SetupLink />
+      <Button variant={match.outcome === "won" ? "secondary" : "primary"} disabled={confirming} onClick={() => setShare(true)}>Share your win</Button>
       <ButtonLink href="/" variant="secondary">View your reign</ButtonLink>
     </>
   ) : (
@@ -171,12 +174,7 @@ function ResultReady({ match }: { match: Match }) {
             <h1 className={`text-6xl font-bold leading-[0.95] sm:text-7xl ${w.tone === "win" ? "text-crown" : ""}`}>{w.title}</h1>
             <p className="max-w-md text-lg">{w.text}</p>
           </div>
-          {waiting && match.settlesAt !== null && (
-            <div className="flex max-w-md items-center justify-between gap-4 rounded-md border border-rule bg-board px-4 py-3">
-              <span className="font-medium">The crown is yours in</span>
-              <Countdown endsAt={match.settlesAt} label="Time until your title is confirmed" onEnd={settle} />
-            </div>
-          )}
+          {w.tone === "win" && <SetupClock />}
           {w.tone === "win" && match.shieldUntil !== null && (
             <div className="flex max-w-md items-center justify-between gap-4 rounded-md border border-rule bg-board px-4 py-3">
               <span className="font-medium">Your title is protected for</span>
@@ -192,7 +190,7 @@ function ResultReady({ match }: { match: Match }) {
             </p>
           )}
           <div className="flex flex-wrap gap-x-5">
-            {!(match.mine && won && match.kind === "title" && match.outcome === "won") && <Button variant="quiet" disabled={waiting} onClick={() => setShare(true)}>Share</Button>}
+            {!(match.mine && won && match.kind === "title" && match.outcome === "won") && <Button variant="quiet" disabled={confirming} onClick={() => setShare(true)}>Share</Button>}
             {match.mine && <Button variant="quiet" onClick={replay}>Watch again</Button>}
           </div>
         </div>

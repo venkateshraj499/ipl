@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Toast } from "@/components/ui/Toast";
 import { useGame } from "@/lib/api/GameProvider";
 import { LIVE } from "@/lib/backend";
+import { TITLE_RULES } from "@/lib/rules/title";
 import type { HomeState } from "@/lib/types";
 import { ChallengePanel } from "./ChallengePanel";
 import { ChampionBoard } from "./ChampionBoard";
@@ -14,9 +15,11 @@ import { HowItWorks } from "./HowItWorks";
 import { RecentChallenges } from "./RecentChallenges";
 
 function headline({ champion: c, viewerIsChampion }: HomeState): [string, string] {
-  if (viewerIsChampion && c.setupUntil) return ["You hold the crown", "Choose the ground you’ll defend on, and the XI to defend with. Challenges open when you lock them in."];
+  if (viewerIsChampion && c.setupStage === "ground") return ["You hold the crown", "Pick the ground you’ll defend on. If you don’t in time, one is picked for you and you keep your winning XI."];
+  if (viewerIsChampion && c.setupStage === "squad") return ["You hold the crown", `Keep your winning XI or change up to ${TITLE_RULES.squadChanges} players. Challenges open when you lock it in.`];
   if (viewerIsChampion) return ["You hold the crown", "Your team plays every challenge for you. You stay No. 1 until someone beats it."];
-  if (c.setupUntil) return [`${c.name} just took the crown`, "They’re choosing the ground to defend on. Challenges open as soon as they lock it in."];
+  if (c.setupStage === "ground") return [`${c.name} just took the crown`, "They’re picking the ground to defend on, then their XI. Challenges open in a few minutes."];
+  if (c.setupStage === "squad") return [`${c.name} just took the crown`, "Their ground is picked and they’re choosing their XI. Challenges open as soon as they lock it in."];
   if (c.protectedUntil) return [`${c.name} just took the crown`, "New champions get a short shield. You can challenge as soon as it ends."];
   return [`${c.name} holds the crown`, `Pick 11 players, beat ${c.name}’s team in one T20 match, and you become No. 1.`];
 }

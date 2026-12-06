@@ -10,10 +10,11 @@ import { useBuild, useGame } from "@/lib/api/GameProvider";
 import { shortNames } from "@/lib/names";
 import { withVs } from "@/lib/routes";
 import { autoOrder, autoOvers, keeperOf, reconcile } from "@/lib/rules/lineup";
-import { teamIssues } from "@/lib/rules/team";
+import { contextOf, teamIssues } from "@/lib/rules/team";
 import { type BuildState, DEFEND, type Lineup, type Player } from "@/lib/types";
 import { BattingTab } from "./BattingTab";
 import { BowlingTab } from "./BowlingTab";
+import { SetupClock } from "@/components/defend/SetupClock";
 
 const tab = "min-h-12 flex-1 border-b-2 border-transparent font-display text-xl font-semibold text-muted data-[state=active]:border-chalk data-[state=active]:text-chalk";
 
@@ -21,7 +22,7 @@ const tab = "min-h-12 flex-1 border-b-2 border-transparent font-display text-xl 
 export function readyXI(build: BuildState): { xi: Player[]; issues: string[] } {
   const byId = new Map(build.players.map((p) => [p.id, p]));
   const xi = build.draft.flatMap((id) => byId.get(id) ?? []);
-  return { xi, issues: teamIssues(xi, { locked: new Set(build.opponent.xi.map((p) => p.id)), lostXIs: build.lostXIs }) };
+  return { xi, issues: teamIssues(xi, contextOf(build)) };
 }
 
 export function NotReady({ issues, vs }: { issues: string[]; vs: string | null }) {
@@ -52,7 +53,7 @@ function SetupReady({ xi, saved, vs }: { xi: Player[]; saved: Lineup | null; vs:
   const [saveFailed, setSaveFailed] = useState(false);
   const names = useMemo(() => shortNames(xi), [xi]);
   const byId = useMemo(() => new Map(xi.map((p) => [p.id, p])), [xi]);
-  const next = vs === DEFEND ? "Continue to your ground" : "Continue to preview";
+  const next = vs === DEFEND ? "Continue to lock in" : "Continue to preview";
 
   function save(next: Lineup) {
     setLineup(next);
@@ -80,6 +81,7 @@ function SetupReady({ xi, saved, vs }: { xi: Player[]; saved: Lineup | null; vs:
           <Button onClick={proceed}>{next}</Button>
         </div>
       </div>
+      {vs === DEFEND && <SetupClock className="mb-4" />}
       {saveFailed && <p role="status" className="mb-4 text-ball-text">Your setup isn’t being saved on this device.</p>}
 
       <Tabs.Root value={view} onValueChange={setView}>

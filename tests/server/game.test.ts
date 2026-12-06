@@ -1,11 +1,10 @@
 import { readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { catalogue } from "@/lib/players";
+import { catalogue, playersOf } from "@/lib/players";
 import { TITLE_RULES } from "@/lib/rules/title";
 import type { BuildState, Decision, HomeState, Match, PracticeTeam, Profile, Reign } from "@/lib/types";
 import { rng } from "@/lib/match/rng";
 import { fillXI } from "@/lib/rules/team";
-import { ARJUN } from "@/lib/starters";
 import { attempts, browser, endShield, force, pool, reset, result, start, toss, xiFor } from "./setup";
 
 const sql = pool();
@@ -19,7 +18,8 @@ afterAll(() => sql.end());
 
 const asShipped = { ...TITLE_RULES };
 // Most tests hand the crown on and challenge again straight away, so the new champion's setup time is off unless a test turns it on.
-beforeEach(() => void (TITLE_RULES.setupMinutes = 0));
+beforeEach(() => void (TITLE_RULES.groundMinutes = 0));
+const setupOn = () => Object.assign(TITLE_RULES, { groundMinutes: 1, squadMinutes: 2 });
 afterEach(() => void Object.assign(TITLE_RULES, asShipped));
 const limit = () => void (TITLE_RULES.limitAttempts = true);
 
@@ -199,7 +199,9 @@ describe("playing", () => {
     expect(before).toMatchObject({ stage: "call", log: null, outcome: null, toss: { face: null } });
     const m = await toss(b, id);
     expect(m.log!.result).not.toBeNull();
-    expect(m.settlesAt! - m.startedAt).toBeGreaterThan(119_000);
+    // If its player never finishes watching, it counts once the match would have been abandoned.
+    const [due] = await sql<{ s: string }[]>`select extract(epoch from due_at - played_at) as s from matches where id = ${id}`;
+    expect(Number(due!.s)).toBeCloseTo(15 * 60, 0);
     expect(await b.call("getMatch", id)).toEqual(m);
     // Calling again changes nothing.
     expect(await b.call("callToss", id, "tails")).toEqual(m);
@@ -312,13 +314,18 @@ describe("the crown", () => {
     expect(h.activeMatch).toBeNull();
   });
 
-  it("doesn't let a winner claim before the window ends", async () => {
+  it("gives a winner the crown the moment they've watched it, and nobody else can before then", async () => {
+    setupOn();
     const b = await browser(sql, "Asha");
     const id = await result(sql, b, "challenger", 60_000);
-    expect((await b.call<Match>("settle", id)).outcome).toBeNull();
-    expect((await home(b)).champion.name).toBe("Arjun");
-    await force(sql, id, "challenger", -10);
+    const other = await browser(sql, "Bina");
+    expect((await home(other)).champion.name).toBe("Arjun");
+    expect((await other.call<{ reigns: Reign[] }>("getReigns")).reigns).toHaveLength(1);
     expect((await b.call<Match>("settle", id)).outcome).toBe("won");
+    const h = await home(other);
+    expect(h.champion).toMatchObject({ name: "Asha", setupStage: "ground" });
+    expect(h.champion.setupUntil! - h.now).toBeGreaterThan(55_000);
+    expect(h.champion.setupUntil! - h.now).toBeLessThanOrEqual(60_000);
   });
 
   it("hands over the crown without a shield, so it can be challenged at once", async () => {
@@ -483,70 +490,105 @@ describe("the crown", () => {
 });
 
 describe("grounds", () => {
-  const defend = (b: { call: <T>(m: string, ...a: unknown[]) => Promise<T> }, d: Record<string, unknown>) => b.call("setDefence", { xi: null, lineup: null, lock: false, ...d });
+  /** The winning XI with its last `k` batters swapped for players who weren't in it. */
+  const swap = (winning: string[], k: number, seed = 9) =>
+    fillXI(playersOf(winning.slice(0, 11 - k)), catalogue, { locked: new Set(winning.slice(11 - k)), lostXIs: [], keep: { from: new Set(winning), changes: k } }, rng(seed))!.map((p) => p.id);
 
   it("starts Arjun on the Batting Belter and plays every title match there", async () => {
     const b = await browser(sql, "Asha");
-    expect((await home(b)).champion).toMatchObject({ ground: "belter", setupUntil: null, wonOn: null });
+    expect((await home(b)).champion).toMatchObject({ ground: "belter", setupUntil: null, setupStage: null, wonOn: null });
     expect((await b.call<BuildState>("getBuild", null)).ground).toBe("belter");
     const id = await start(b);
     expect((await b.call<Match>("getMatch", id)).ground).toBe("belter");
   });
 
-  it("gives a new champion time to choose another ground, and nobody can challenge until they lock it in", async () => {
-    TITLE_RULES.setupMinutes = 10;
+  it("gives a new champion a minute to pick another ground, then time to choose their XI, and nobody can challenge until they lock in", async () => {
+    setupOn();
     const a = await browser(sql, "Asha");
     await result(sql, a, "challenger");
     const b = await browser(sql, "Bina");
     const h = await home(b);
-    expect(h.champion).toMatchObject({ name: "Asha", wonOn: "belter" });
+    expect(h.champion).toMatchObject({ name: "Asha", wonOn: "belter", setupStage: "ground" });
     expect(h.champion.ground).not.toBe("belter");
-    expect(h.champion.setupUntil! - h.now).toBeGreaterThan(9 * 60_000);
     await expect(start(b)).rejects.toEqual(code("setup"));
-    await expect(defend(a, { ground: "belter" })).rejects.toEqual(code("badRequest"));
-    await expect(defend(b, { ground: "dust" })).rejects.toEqual(code("notFound"));
-    await defend(a, { ground: "dust" });
-    expect((await home(b)).champion).toMatchObject({ ground: "dust", setupUntil: expect.any(Number) });
+    await expect(a.call("lockDefence", null, null)).rejects.toEqual(code("badRequest"));
+    await expect(a.call("pickGround", "belter")).rejects.toEqual(code("badRequest"));
+    await expect(b.call("pickGround", "dust")).rejects.toEqual(code("notFound"));
+    await a.call("pickGround", "dust");
+    const s = await home(b);
+    expect(s.champion).toMatchObject({ ground: "dust", setupStage: "squad" });
+    expect(s.champion.setupUntil! - s.now).toBeGreaterThan(115_000);
+    await expect(a.call("pickGround", "green")).rejects.toEqual(code("tooLate"));
     await expect(start(b)).rejects.toEqual(code("setup"));
-    await defend(a, { ground: "dust", lock: true });
-    expect((await home(b)).champion).toMatchObject({ ground: "dust", setupUntil: null });
+    await a.call("lockDefence", null, null);
+    expect((await home(b)).champion).toMatchObject({ ground: "dust", setupUntil: null, setupStage: null });
     const id = await start(b);
     expect((await b.call<Match>("getMatch", id)).ground).toBe("dust");
-    await expect(defend(a, { ground: "green" })).rejects.toEqual(code("tooLate"));
+    await expect(a.call("lockDefence", null, null)).rejects.toEqual(code("tooLate"));
     const { reigns } = await b.call<{ reigns: Reign[] }>("getReigns");
     expect(reigns.map((r) => r.ground)).toEqual(["dust", "belter"]);
   });
 
-  it("lets the new champion defend with a new XI under the usual rules", async () => {
-    TITLE_RULES.setupMinutes = 10;
+  it("picks a new champion's ground at random, never the one they won on", async () => {
+    const [a, b] = await Promise.all([browser(sql, "Asha"), browser(sql, "Bina")]);
+    const grounds: string[] = ["belter"];
+    for (let k = 0; k < 8; k++) {
+      await result(sql, k % 2 ? b : a, "challenger");
+      const c = (await home(a)).champion;
+      expect(c.wonOn).toBe(grounds.at(-1));
+      expect(c.ground).not.toBe(c.wonOn);
+      grounds.push(c.ground!);
+    }
+    expect(new Set(grounds).size).toBeGreaterThan(2);
+  });
+
+  it("lets the new champion change up to 3 players, under the usual rules", async () => {
+    setupOn();
     const a = await browser(sql, "Asha");
     const won = await result(sql, a, "challenger");
     const winning = (await a.call<Match>("getMatch", won)).challenger.order;
     const build = await a.call<BuildState>("getBuild", "defend");
-    expect(build).toMatchObject({ opponent: { id: "defend", xi: [] }, lostXIs: [] });
+    expect(build).toMatchObject({ opponent: { id: "defend", xi: [] }, lostXIs: [], keep: { from: winning, changes: 3 } });
     expect([...build.draft].sort()).toEqual([...winning].sort());
     await expect((await browser(sql, "Bina")).call("getBuild", "defend")).rejects.toEqual(code("notFound"));
-    // Arjun's players are free to pick now.
-    const fresh = fillXI(ARJUN.xi.slice(0, 3), catalogue, { locked: new Set(), lostXIs: [] }, rng(9))!.map((p) => p.id);
-    await expect(defend(a, { ground: "big", xi: fresh.slice(0, 10), lock: true })).rejects.toEqual(code("illegalTeam"));
-    await defend(a, { ground: "big", xi: fresh, lock: true });
-    expect((await home(a)).champion.xi.map((p) => p.id).sort()).toEqual([...fresh].sort());
+    await a.call("pickGround", "big");
+    await expect(a.call("lockDefence", swap(winning, 4), null)).rejects.toEqual(code("illegalTeam"));
+    await expect(a.call("lockDefence", winning.slice(0, 10), null)).rejects.toEqual(code("illegalTeam"));
+    const three = swap(winning, 3);
+    expect(three.filter((id) => !winning.includes(id))).toHaveLength(3);
+    await a.call("lockDefence", three, null);
+    expect((await home(a)).champion).toMatchObject({ ground: "big", setupStage: null });
+    expect((await home(a)).champion.xi.map((p) => p.id).sort()).toEqual([...three].sort());
     await expect(a.call("getBuild", "defend")).rejects.toEqual(code("tooLate"));
   });
 
-  it("keeps the winning XI on the ground that suits it if time runs out", async () => {
-    TITLE_RULES.setupMinutes = 10;
+  it("keeps the winning XI on the random ground if time runs out picking one", async () => {
+    setupOn();
     const a = await browser(sql, "Asha");
     const won = await result(sql, a, "challenger");
-    await home(a);
+    const picked = (await home(a)).champion.ground;
     await sql`update reigns set setup_until = clock_timestamp() - interval '1 second' where ended_at is null`;
     const b = await browser(sql, "Bina");
     const h = await home(b);
-    expect(h.champion.setupUntil).toBeNull();
+    expect(h.champion).toMatchObject({ ground: picked, setupUntil: null, setupStage: null });
     expect(h.champion.xi.map((p) => p.id)).toEqual((await a.call<Match>("getMatch", won)).challenger.order);
-    await expect(defend(a, { ground: "dew", lock: true })).rejects.toEqual(code("tooLate"));
+    await expect(a.call("pickGround", "dew")).rejects.toEqual(code("tooLate"));
     const id = await start(b);
-    expect((await b.call<Match>("getMatch", id)).ground).toBe(h.champion.ground);
+    expect((await b.call<Match>("getMatch", id)).ground).toBe(picked);
+  });
+
+  it("keeps the winning XI if time runs out choosing it", async () => {
+    setupOn();
+    const a = await browser(sql, "Asha");
+    const won = await result(sql, a, "challenger");
+    const winning = (await a.call<Match>("getMatch", won)).challenger.order;
+    await a.call("pickGround", "green");
+    await a.call("saveDraft", swap(winning, 2), null);
+    await sql`update reigns set setup_until = clock_timestamp() - interval '1 second' where ended_at is null`;
+    const h = await home(a);
+    expect(h.champion).toMatchObject({ ground: "green", setupStage: null });
+    expect(h.champion.xi.map((p) => p.id)).toEqual(winning);
+    await expect(a.call("lockDefence", null, null)).rejects.toEqual(code("tooLate"));
   });
 });
 
@@ -578,7 +620,7 @@ describe("requests", () => {
       ["decide", id, null], ["decide", id, "x"], ["decide", id, { key: 1, intent: "attack" }], ["decide", id, { key: "0:0", intent: "win" }], ["decide", id, { key: "0:0", bowler: {}, plan: null }],
       ["setEveryBowler", id, "yes"], ["saveDraft", [], { order: ["a", "a"], overs: [] }], ["saveDraft", [], 7], ["rename", ""], ["rename", { name: "x" }], ["getBuild", 3], ["signIn", "Again", [], null],
       ["setTeamName", "x"], ["setTeamName", {}], ["startMatch", "full", [], { order: [], overs: [], keeper: 5 }],
-      ["setDefence", null], ["setDefence", { ground: "moon", xi: null, lineup: null, lock: true }], ["setDefence", { ground: "dust", xi: null, lineup: null, lock: "yes" }], ["setDefence", { ground: "dust", xi: [1], lineup: null, lock: true }],
+      ["pickGround"], ["pickGround", "moon"], ["pickGround", { ground: "dust" }], ["lockDefence"], ["lockDefence", "x", null], ["lockDefence", [1], null], ["lockDefence", null, { order: ["a", "a"], overs: [] }],
     ];
     for (const [method, ...args] of calls) await expect(b.call(method as string, ...args), JSON.stringify([method, ...args])).rejects.toEqual(code("badRequest"));
     expect((await sql`select id from matches`)).toEqual([{ id }]);

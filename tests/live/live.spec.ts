@@ -139,7 +139,35 @@ test("a title win takes the crown for everyone", async ({ page, browser }) => {
   expect(errors).toEqual([]);
 });
 
-test("a device whose clock is 10 minutes fast still gets its countdown and its crown", async ({ page }) => {
+test("a new champion picks a ground, then locks in their XI, and challenges open", async ({ page, browser }) => {
+  await open(page, "/profile");
+  await signIn(page);
+  await page.goto("/match/preview");
+  await page.getByRole("button", { name: "Play for the crown" }).click();
+  await url(page, /\/match\/[0-9a-f-]{36}/);
+  await toss(page);
+  await decideResult("challenger", 60_000);
+  await page.reload();
+  await skipToResult(page);
+  await page.getByRole("link", { name: "See the result" }).click();
+  await page.getByRole("dialog", { name: "You’re No. 1" }).getByRole("link", { name: "Pick your ground" }).click();
+  await expect(page.getByRole("radio", { name: /Batting Belter/ })).toBeDisabled();
+  await page.getByRole("radio", { name: /Dust Bowl/ }).check();
+  await page.getByRole("button", { name: "Play at the Dust Bowl" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Choose your XI" })).toBeVisible();
+  const other = await browser.newPage();
+  await other.goto("/");
+  await expect(other.getByText("Groundstaff preparing. Challenges open within")).toBeVisible();
+  await page.getByRole("button", { name: "Lock in your XI" }).click();
+  await expect(page.getByText("Defends at the Dust Bowl")).toBeVisible();
+  // The test database doesn't push changes to open pages, so look again.
+  await other.reload();
+  await expect(other.getByRole("button", { name: /Challenge for the crown/i })).toBeVisible();
+  await other.close();
+  expect((await sql`select ground, setup_until <= now() as open from reigns where ended_at is null`)[0]).toEqual({ ground: "dust", open: true });
+});
+
+test("a device whose clock is 10 minutes fast still gets its crown and its setup countdown", async ({ page }) => {
   await page.clock.install({ time: Date.now() + 600_000 });
   await page.clock.resume();
   await open(page, "/profile");
@@ -148,13 +176,13 @@ test("a device whose clock is 10 minutes fast still gets its countdown and its c
   await page.getByRole("button", { name: "Play for the crown" }).click();
   await url(page, /\/match\/[0-9a-f-]{36}/);
   await toss(page);
-  await decideResult("challenger", 25_000);
-  await sql`update matches set played_at = now() - interval '95 seconds'`;
+  await decideResult("challenger", 60_000);
   await page.reload();
   await skipToResult(page);
-  await expect(page.getByRole("timer", { name: "Time until your title is confirmed" })).toHaveText(/00:[012]\d/);
   await page.getByRole("link", { name: "See the result" }).click();
-  await expect(page.getByText("You’re No. 1").first()).toBeVisible({ timeout: 40_000 });
+  const moment = page.getByRole("dialog", { name: "You’re No. 1" });
+  await expect(moment).toBeVisible({ timeout: 20_000 });
+  await expect(moment.getByRole("timer", { name: "Time left to pick your ground" })).toHaveText(/00:[3-5]\d|01:00/);
 });
 
 test("a tactical match resumes at the same call after a reload", async ({ page }) => {

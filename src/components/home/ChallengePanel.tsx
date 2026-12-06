@@ -34,12 +34,12 @@ export function ChallengeBlocked({ data, onShieldEnd, onSetupEnd, onAttemptReady
       <div className="flex flex-col gap-3">
         <Clock
           key={c.setupUntil}
-          text={viewerIsChampion ? "Lock in your ground within" : "Groundstaff preparing. Challenges open in"}
-          label="Setup time left"
+          text={c.setupStage === "ground" ? (viewerIsChampion ? "Pick your ground within" : "Groundstaff preparing. Ground picked within") : viewerIsChampion ? "Lock in your XI within" : "Groundstaff preparing. Challenges open within"}
+          label={c.setupStage === "ground" ? "Time left to pick a ground" : "Setup time left"}
           endsAt={c.setupUntil}
           onEnd={onSetupEnd}
         />
-        {viewerIsChampion ? <ButtonLink href="/defend" full>Prepare your ground</ButtonLink> : <ButtonLink href="/practice" full>Practise while you wait</ButtonLink>}
+        {viewerIsChampion ? <ButtonLink href="/defend" full>{c.setupStage === "ground" ? "Pick your ground" : "Choose your XI"}</ButtonLink> : <ButtonLink href="/practice" full>Practise while you wait</ButtonLink>}
       </div>
     );
   }

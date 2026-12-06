@@ -1,10 +1,10 @@
 import { reviewMatch } from "@/lib/match/review";
-import { callToss, chooseInnings, decided, everyBowler, inputOf, logOf, scores, settlesAt, shortMargin, started, view } from "@/lib/match/stored";
+import { callToss, chooseInnings, decided, dueAt, everyBowler, inputOf, logOf, scores, shortMargin, started, view } from "@/lib/match/stored";
 import { catalogue } from "@/lib/players";
 import { NO_LIMIT } from "@/lib/rules/title";
 import { type BuildState, type Coin, type Decision, DEFEND, type GroundId, type HomeState, type Lineup, type MatchReview, type Match, type MatchMode, type MatchSummary, type PracticeTeam, type Profile, type Reign } from "@/lib/types";
 import type { ServerBuild } from "@/server/game";
-import { type Defence, GameError, type GameApi, type GameErrorCode } from "./GameApi";
+import { GameError, type GameApi, type GameErrorCode } from "./GameApi";
 import { loadLocal, newPractice, type PracticeMatch, saveLocal, settlePractice } from "./practice";
 
 const REFUSALS: readonly GameErrorCode[] = ["signIn", "isChampion", "shield", "setup", "noAttempts", "matchOpen", "illegalTeam", "notFound", "tooLate", "badRequest"];
@@ -30,7 +30,7 @@ async function rpc<T>(method: string, ...args: unknown[]): Promise<T> {
 }
 async function rpcMatch(method: string, ...args: unknown[]): Promise<Match> {
   const m = await rpc<Match>(method, ...args);
-  return { ...m, settlesAt: onThisClock(m.settlesAt), shieldUntil: onThisClock(m.shieldUntil) };
+  return { ...m, shieldUntil: onThisClock(m.shieldUntil) };
 }
 
 /** A practice opponent: kept in this browser. The title and a champion's defence are kept on the server. */
@@ -102,9 +102,13 @@ export class LiveGameApi implements GameApi {
 
   // ---------- Matches
 
-  async setDefence(d: Defence) {
+  async pickGround(ground: GroundId) {
+    await rpc("pickGround", ground);
+    this.notify();
+  }
+  async lockDefence(xi: string[] | null, lineup: Lineup | null) {
     await this.saved();
-    await rpc("setDefence", d);
+    await rpc("lockDefence", xi, lineup);
     this.notify();
   }
 
@@ -163,7 +167,7 @@ export class LiveGameApi implements GameApi {
       if (m.outcome) this.notify();
       return m;
     }
-    const m = this.change(id, (x) => (settlesAt(x) === null ? x : settlePractice(x, Date.now())));
+    const m = this.change(id, (x) => (dueAt(x) === null ? x : settlePractice(x, Date.now())));
     if (m.outcome) this.notify();
     return m;
   }

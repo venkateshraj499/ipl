@@ -1,16 +1,15 @@
 import { playOut } from "@/lib/match/engine";
-import { bestGround, groundFit } from "@/lib/match/fit";
-import { groundOf } from "@/lib/match/grounds";
+import { GROUND_IDS, groundOf } from "@/lib/match/grounds";
 import { reviewMatch } from "@/lib/match/review";
 import { rng } from "@/lib/match/rng";
-import { ABANDONED, callToss, chooseInnings, decided, everyBowler, finished, inputOf, logOf, scores, settlesAt, shortMargin, started, view, type StoredMatch as Stored } from "@/lib/match/stored";
+import { ABANDONED, callToss, chooseInnings, decided, dueAt, everyBowler, finished, inputOf, logOf, scores, shortMargin, started, view, type StoredMatch as Stored } from "@/lib/match/stored";
 import { catalogue, championXIs } from "@/lib/mock/catalogue";
 import { ARJUN, ARJUN_HELD, playersOf, practiceTeams, sampleMatches } from "@/lib/mock/fixtures";
 import { autoLineup, lineupIssues, reconcile } from "@/lib/rules/lineup";
-import { fillXI, teamIssues } from "@/lib/rules/team";
+import { changesMade, fillXI, teamIssues } from "@/lib/rules/team";
 import { MAX_ATTEMPTS, NO_LIMIT, TITLE_RULES } from "@/lib/rules/title";
 import { type Attempts, type BuildState, type Challenge, type Champion, type Coin, type Decision, DEFEND, type GroundId, type HomeState, type Lineup, type MatchReview, type Match, type MatchMode, type MatchOutcome, type MatchSummary, type Opponent, type PracticeTeam, type Profile, type Reign, type Side, type TeamSheet } from "@/lib/types";
-import { type Defence, GameError, type GameApi } from "./GameApi";
+import { GameError, type GameApi } from "./GameApi";
 
 export const scenarios = {
   guest: "Guest",
@@ -46,10 +45,12 @@ type Saved = {
   lostXIs?: string[][];
   /** Set once this user wins the crown in a match. */
   title?: Title | null;
-  /** The champion's ground, the one they won on, and the end of their setup window. Unset: the scenario's own. */
+  /** The champion's ground, the one they won on, and the end of their setup. Unset: the scenario's own. */
   ground?: GroundId;
   wonOn?: GroundId | null;
   setupUntil?: number | null;
+  /** When the champion picked their ground. Until then setup is for picking it. */
+  groundAt?: number | null;
   /** The XI this user, as champion, chose to defend with. */
   defence?: Lineup | null;
   /** Defences the champion has made against this user. */
@@ -69,7 +70,7 @@ const KEEP_MATCHES = 20;
 
 function preset(scenario: Scenario, now: number): Saved {
   const shielded = scenario === "shield" || scenario === "justWon";
-  const setup = scenario === "justWon" ? { setupUntil: now + TITLE_RULES.setupMinutes * MIN, wonOn: "belter" as const, ground: "green" as const } : {};
+  const setup = scenario === "justWon" ? { setupUntil: now + TITLE_RULES.groundMinutes * MIN, wonOn: "belter" as const, ground: "green" as const, groundAt: null } : {};
   return {
     ...setup,
     scenario,
@@ -123,7 +124,8 @@ const lostXIs = (s: Saved) => s.lostXIs ?? (s.scenario === "lost" ? [championXIs
 
 function championOf(s: Saved, now: number): Champion {
   const protectedUntil = s.shieldUntil !== null && s.shieldUntil > now ? s.shieldUntil : null;
-  const setup = { setupUntil: s.setupUntil && s.setupUntil > now ? s.setupUntil : null, wonOn: s.wonOn ?? null };
+  const setupUntil = s.setupUntil && s.setupUntil > now ? s.setupUntil : null;
+  const setup = { setupUntil, setupStage: setupUntil === null ? null : s.groundAt ? ("squad" as const) : ("ground" as const), wonOn: s.wonOn ?? null };
   const xiOf = (order: string[]) => playersOf(s.defence?.order ?? order);
   if (s.title) return { name: s.title.name, teamName: s.title.teamName, xi: xiOf(s.title.order), defences: 0, since: s.title.since, protectedUntil, ground: s.ground ?? "dust", ...setup };
   const fresh = s.shieldUntil !== null;
@@ -134,10 +136,10 @@ function championOf(s: Saved, now: number): Champion {
       ground: s.ground ?? "green", ...setup,
     };
   }
-  if (s.scenario === "shield") return { name: "Meera", teamName: "Meera’s XI", xi: championXIs.meera, defences: s.defended ?? 0, since: now - MIN, protectedUntil, ground: "dust", setupUntil: setup.setupUntil, wonOn: "belter" };
+  if (s.scenario === "shield") return { name: "Meera", teamName: "Meera’s XI", xi: championXIs.meera, defences: s.defended ?? 0, since: now - MIN, protectedUntil, ground: "dust", ...setup, wonOn: "belter" };
   return {
     name: ARJUN.name, teamName: ARJUN.teamName, xi: ARJUN.xi, defences: ARJUN_HELD.defences + (s.defended ?? 0), since: now - ARJUN_HELD.hours * HOUR, protectedUntil,
-    ground: ARJUN.ground, setupUntil: setup.setupUntil, wonOn: null,
+    ground: ARJUN.ground, ...setup, wonOn: null,
   };
 }
 
@@ -178,16 +180,16 @@ function settleMatch(s: Saved, m: StoredMatch, now: number): Saved {
   const results = [entry, ...(s.results ?? [])].slice(0, 4);
   if (!won) return done("lost", { results, defended: (s.defended ?? 0) + 1, lostXIs: [m.challenger.order, ...lostXIs(s)].slice(0, 10) });
   const shieldUntil = TITLE_RULES.shieldMinutes > 0 ? now + TITLE_RULES.shieldMinutes * MIN : null;
-  const lineup = { order: m.challenger.order, overs: m.challenger.overs, keeper: m.challenger.keeper ?? null };
+  const grounds = GROUND_IDS.filter((g) => g !== m.ground);
   return done("won", {
     results, scenario: "justWon", shieldUntil, defence: null,
-    ground: bestGround(groundFit(playersOf(m.challenger.order), lineup), m.ground), wonOn: m.ground, setupUntil: now + TITLE_RULES.setupMinutes * MIN,
+    ground: grounds[Math.floor(Math.random() * grounds.length)], wonOn: m.ground, setupUntil: now + TITLE_RULES.groundMinutes * MIN, groundAt: null,
     title: { name: m.challenger.name, teamName: m.teamName, order: m.challenger.order, since: now },
     lineup: { order: m.challenger.order, overs: m.challenger.overs, keeper: m.challenger.keeper ?? null }, draft: m.challenger.order,
   }, shieldUntil);
 }
 
-/** Settles title matches whose window has passed, and finishes abandoned ones. */
+/** Settles title matches left unwatched too long, and finishes abandoned ones. */
 function settleDue(s: Saved, now: number): Saved {
   let next = s;
   for (const m of s.matches ?? []) {
@@ -197,7 +199,7 @@ function settleDue(s: Saved, now: number): Saved {
       due = finished(m);
       next = { ...next, matches: next.matches!.map((x) => (x.id === m.id ? due : x)) };
     }
-    const at = settlesAt(due);
+    const at = dueAt(due);
     if (at !== null && at <= now && (due.kind === "title" || due !== m)) next = settleMatch(next, due, now);
   }
   if (next !== s) {
@@ -307,7 +309,8 @@ export class MockGameApi implements GameApi {
       const c = championOf(s, now);
       if (!isMine(s)) throw new GameError("notFound", "Only the champion prepares a defence.");
       if (!c.setupUntil) throw new GameError("tooLate", "Your setup time is over. Your ground and XI are locked in.");
-      return { players: catalogue, opponent, ground: c.ground, draft: s.draft?.length ? s.draft : c.xi.map((p) => p.id), lostXIs: [], lineup: s.lineup ?? null };
+      const won = c.xi.map((p) => p.id);
+      return { players: catalogue, opponent, ground: c.ground, draft: s.draft?.length ? s.draft : won, lostXIs: [], lineup: s.lineup ?? null, keep: { from: won, changes: TITLE_RULES.squadChanges } };
     }
     const title = vs === null;
     return {
@@ -327,22 +330,35 @@ export class MockGameApi implements GameApi {
     this.quiet({ ...load(), [vs === null || vs === DEFEND ? "lineup" : "practiceLineup"]: lineup });
   }
 
-  async setDefence(d: Defence) {
-    const s = await this.read();
-    const now = Date.now();
+  private inSetup(s: Saved, now: number) {
     const c = championOf(s, now);
     if (!isMine(s)) throw new GameError("notFound", "Only the champion prepares a defence.");
-    if (!c.setupUntil) throw new GameError("tooLate", "Your setup time is over. Your ground and XI are locked in.");
-    if (d.ground === c.wonOn) throw new GameError("badRequest", `You won the crown at the ${groundOf(d.ground).name}. Defend it somewhere new.`);
+    if (!c.setupStage) throw new GameError("tooLate", "Your setup time is over. Your ground and XI are locked in.");
+    return c;
+  }
+  async pickGround(ground: GroundId) {
+    const s = await this.read();
+    const now = Date.now();
+    const c = this.inSetup(s, now);
+    if (c.setupStage !== "ground") throw new GameError("tooLate", `Your ground is already picked: the ${groundOf(c.ground!).name}.`);
+    if (ground === c.wonOn) throw new GameError("badRequest", `You won the crown at the ${groundOf(ground).name}. Defend it somewhere new.`);
+    this.write({ ...s, ground, groundAt: now, setupUntil: now + TITLE_RULES.squadMinutes * MIN });
+  }
+  async lockDefence(ids: string[] | null, lineup: Lineup | null) {
+    const s = await this.read();
+    const now = Date.now();
+    const c = this.inSetup(s, now);
+    if (c.setupStage !== "squad") throw new GameError("badRequest", "Pick your ground first.");
     let defence = s.defence ?? null;
-    if (d.xi) {
-      const xi = playersOf(d.xi);
-      const issues = teamIssues(xi, { locked: new Set(), lostXIs: [] });
+    if (ids) {
+      const xi = playersOf(ids);
+      const ctx = { locked: new Set<string>(), lostXIs: [], keep: { from: new Set(c.xi.map((p) => p.id)), changes: TITLE_RULES.squadChanges } };
+      const issues = changesMade(ids, ctx) === 0 && xi.length === c.xi.length ? [] : teamIssues(xi, ctx);
       if (issues.length) throw new GameError("illegalTeam", issues[0]!);
-      defence = reconcile(xi, d.lineup);
+      defence = reconcile(xi, lineup);
       if (lineupIssues(xi, defence).length) throw new GameError("illegalTeam", lineupIssues(xi, defence)[0]!);
     }
-    this.write({ ...s, ground: d.ground, defence, setupUntil: d.lock ? now : s.setupUntil });
+    this.write({ ...s, defence, setupUntil: now });
   }
 
   async startMatch(vs: string | null, mode: MatchMode, ground: GroundId | null = null): Promise<string> {
@@ -458,11 +474,8 @@ export class MockGameApi implements GameApi {
       this.listeners.forEach((l) => l());
       return view(m);
     }
-    const at = settlesAt(m);
-    const result = logOf(m)?.result;
-    if (at === null || !result) return view(m);
-    // Only a win has to wait: a loss can't change who holds the title.
-    if (result.winner === "challenger" && at > Date.now()) return view(m);
+    // The result counts as soon as it has been seen.
+    if (!logOf(m)?.result) return view(m);
     const next = settleMatch(s, m, Date.now());
     this.write(next);
     return view(this.find(next, id));
@@ -562,7 +575,7 @@ export class MockGameApi implements GameApi {
   /** Preview only: another player takes the title, keeping everything else. */
   stealTitle() {
     const s = load();
-    this.write({ ...s, scenario: "shield", title: null, shieldUntil: Date.now() + SHIELD, defended: 0, ground: undefined, wonOn: undefined, setupUntil: null, defence: null });
+    this.write({ ...s, scenario: "shield", title: null, shieldUntil: Date.now() + SHIELD, defended: 0, ground: undefined, wonOn: undefined, setupUntil: null, groundAt: null, defence: null });
   }
   /** Preview only: end the shield and refill timers in a few seconds. */
   hurry() {

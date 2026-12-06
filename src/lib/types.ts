@@ -58,7 +58,11 @@ export type BuildState = {
   lineup: Lineup | null;
   /** Where the match will be played: the title ground, or for practice the one it starts on. Null is neutral. */
   ground: GroundId | null;
+  /** A new champion's XI can change only this many players from the one they won with. */
+  keep?: Keep;
 };
+
+export type Keep = { from: string[]; changes: number };
 
 /** How an XI plays: batting order (11 ids), who bowls each over (20 ids), and who keeps wicket (null: the specialist, see `defaultKeeper`). */
 export type Lineup = { order: string[]; overs: string[]; keeper?: string | null };
@@ -129,8 +133,6 @@ export type Match = {
   toss: { call: Coin | null; face: Coin | null; winner: Side | null; choice: "bat" | "bowl" | null };
   everyBowler: boolean;
   log: MatchLog | null;
-  /** When a title result is confirmed (epoch ms). Set once play starts. */
-  settlesAt: number | null;
   outcome: MatchOutcome | null;
   /** Shield end after a title win, and the champion's defences before this match. */
   shieldUntil: number | null;
@@ -203,6 +205,8 @@ export type Profile = {
 
 export type InningsScore = { runs: number; wickets: number; balls: number };
 
+export type SetupStage = "ground" | "squad";
+
 export type Champion = {
   name: string;
   teamName: string;
@@ -216,6 +220,8 @@ export type Champion = {
   ground: GroundId | null;
   /** Epoch ms while the champion is still choosing their ground and XI: nobody can challenge until then. */
   setupUntil: number | null;
+  /** What they're choosing while `setupUntil` is set: first the ground, then up to 3 changes to their XI. */
+  setupStage: SetupStage | null;
   /** The ground they won the crown on, which they can't defend on. */
   wonOn: GroundId | null;
 };

@@ -29,9 +29,9 @@ export function ChampionBoard({ champion: c }: { champion: Champion }) {
           <div className="flex flex-col gap-1 border-b border-rule px-4 py-3">
             <p className="flex items-center gap-2 font-medium">
               <PitchIcon className="size-4 text-muted" />
-              {c.setupUntil ? `Groundstaff preparing. ${groundOf(c.ground).name} for now` : `Defends at the ${groundOf(c.ground).name}`}
+              {c.setupStage === "ground" ? "Picking a ground" : `Defends at the ${groundOf(c.ground).name}`}
             </p>
-            <GroundFacts id={c.ground} />
+            {c.setupStage !== "ground" && <GroundFacts id={c.ground} />}
           </div>
         )}
         <div className="hidden lg:block">

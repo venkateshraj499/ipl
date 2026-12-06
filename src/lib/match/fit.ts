@@ -50,11 +50,6 @@ export function groundFit(xi: Player[], lineup: Lineup = autoLineup(xi), rounds 
 export const FIT_RUNS = 2;
 export const fitOf = (runs: number): Fit => (runs >= FIT_RUNS ? "suits" : runs <= -FIT_RUNS ? "poor" : "ok");
 
-/** The ground that suits the XI best, other than `banned`. */
-export function bestGround(fit: GroundFit, banned: GroundId | null): GroundId {
-  return GROUND_IDS.filter((g) => g !== banned).reduce((a, b) => (fit[b] > fit[a] ? b : a));
-}
-
 const spinner = (p: Player) => /Spin/.test(groupOf(p.id) ?? "");
 /** Career strike rate, steadied for short careers. */
 const strikeRate = (p: Player) => ((p.career.runs + 260) / (p.career.balls + 200)) * 100;

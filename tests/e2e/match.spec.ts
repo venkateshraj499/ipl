@@ -69,11 +69,11 @@ test("a whole match plays through both innings and the break without help", asyn
   await expect(page.getByRole("heading", { name: "Arjun keeps the crown" })).toBeVisible();
 });
 
-test("skip asks first, and says a title win still waits", async ({ page }) => {
+test("skip asks first, and says a title result counts straight away", async ({ page }) => {
   await open(page, "/match/preview", { change: { force: "win" } });
   await startTitle(page);
   await page.getByRole("button", { name: "Skip" }).click();
-  await expect(page.getByText(/confirmed 2 minutes after the first ball/)).toBeVisible();
+  await expect(page.getByText("You’ll see who won now, and the result counts straight away.")).toBeVisible();
   await page.getByRole("button", { name: "Keep watching" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(page.getByRole("link", { name: "See the result" })).toHaveCount(0);
@@ -104,7 +104,8 @@ test("scores in the scorecard add up", async ({ page }) => {
   await startTitle(page);
   await skipToResult(page);
   await page.getByRole("link", { name: "See the result" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "You’ve beaten Arjun" })).toBeVisible();
+  await page.getByRole("dialog", { name: "You’re No. 1" }).getByRole("button", { name: "See the result" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Dethroned!" })).toBeVisible();
   const cards = page.locator("section:has(> h3)").filter({ hasText: "Extras" });
   await expect(cards).toHaveCount(2);
   for (let i = 0; i < 2; i++) {

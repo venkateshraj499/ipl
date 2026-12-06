@@ -13,7 +13,9 @@ import { possessive } from "@/lib/names";
 import { useBuild, useGame } from "@/lib/api/GameProvider";
 import { withVs } from "@/lib/routes";
 import { BANDS, bandOf, MARQUEE } from "@/lib/tiers";
-import { availability, changesNeeded, fillXI, RULES, tally, teamIssues, type RuleContext } from "@/lib/rules/team";
+import { availability, changesMade, changesNeeded, contextOf, fillXI, RULES, tally, teamIssues } from "@/lib/rules/team";
+import { SetupClock } from "@/components/defend/SetupClock";
+import { TITLE_RULES } from "@/lib/rules/title";
 import { PitchIcon } from "@/components/game/Ground";
 import { helps } from "@/lib/match/fit";
 import { groundOf } from "@/lib/match/grounds";
@@ -36,15 +38,19 @@ export function Builder({ vs }: { vs: string | null }) {
   }
   if (home.status === "loading" || build.status === "loading") return <LoadingRows label="Loading players" rows={6} />;
   if (vs === null && home.data.activeMatch) return <OpenMatch id={home.data.activeMatch} />;
-  const setup = home.data.viewerIsChampion && home.data.champion.setupUntil !== null;
-  if ((vs === null && home.data.viewerIsChampion) || (vs === DEFEND && !setup)) {
+  const stage = home.data.viewerIsChampion ? home.data.champion.setupStage : null;
+  if ((vs === null && home.data.viewerIsChampion) || (vs === DEFEND && stage !== "squad")) {
     return (
       <div className="flex flex-col items-start gap-5 py-16">
         <h1 className="text-5xl">{home.data.viewerIsChampion ? "You hold the crown" : "Only the champion builds a defence"}</h1>
         <p className="max-w-prose text-muted">
-          {setup ? "Choose your ground and the XI you defend with before your setup time runs out." : home.data.viewerIsChampion ? "Your XI defends the title as it is. You can build a new one to challenge with if you lose it." : "Win the crown and you’ll choose the XI to defend it with."}
+          {stage === "ground"
+            ? `Pick your ground first. Then you can change up to ${TITLE_RULES.squadChanges} players in your XI.`
+            : stage === "squad"
+              ? "Choose the XI you defend with before your time runs out."
+              : home.data.viewerIsChampion ? "Your XI defends the title as it is. You can build a new one to challenge with if you lose it." : "Win the crown and you’ll choose the XI to defend it with."}
         </p>
-        {setup ? <ButtonLink href="/defend">Prepare your ground</ButtonLink> : <ButtonLink href="/" variant="secondary">Back to Home</ButtonLink>}
+        {stage ? <ButtonLink href="/defend">{stage === "ground" ? "Pick your ground" : "Choose your XI"}</ButtonLink> : <ButtonLink href="/" variant="secondary">Back to Home</ButtonLink>}
       </div>
     );
   }
@@ -76,13 +82,15 @@ function BuilderReady({ home, build, vs }: { home: HomeState; build: BuildState;
   }
 
   const xi = useMemo(() => ids.flatMap((id) => byId.get(id) ?? []), [ids, byId]);
-  const ctx: RuleContext = useMemo(() => ({ locked: new Set(opponent.xi.map((p) => p.id)), lostXIs: build.lostXIs }), [opponent, build.lostXIs]);
+  const ctx = useMemo(() => contextOf(build), [build]);
   const t = tally(xi);
   const issues = teamIssues(xi, ctx);
   const taken = xi.filter((p) => ctx.locked.has(p.id));
   const toChange = changesNeeded(ids, build.lostXIs);
   const ground = build.ground ? groundOf(build.ground) : null;
   const defending = vs === DEFEND;
+  const keep = ctx.keep;
+  const made = changesMade(ids, ctx);
   const shown = useMemo(() => applyFilters(build.players, filters, (p) => availability(p, xi, ctx).state === "open", build.ground), [build.players, filters, xi, ctx, build.ground]);
 
   function save(next: string[]) {
@@ -102,8 +110,9 @@ function BuilderReady({ home, build, vs }: { home: HomeState; build: BuildState;
   }
   function clear() {
     const before = ids;
-    save([]);
-    say("XI cleared", before);
+    // A new champion starts again from the XI they won with.
+    save(keep ? [...keep.from] : []);
+    say(keep ? "Back to your winning XI" : "XI cleared", before);
   }
   function fill() {
     const before = ids;
@@ -168,7 +177,11 @@ function BuilderReady({ home, build, vs }: { home: HomeState; build: BuildState;
   const tools = (
     <div className="flex gap-2">
       <Button variant="secondary" compact className="flex-1" onClick={fill} disabled={t.count >= RULES.size || taken.length > 0}>{t.count ? "Fill the rest" : "Pick for me"}</Button>
-      <Button variant="secondary" compact className="flex-1" onClick={clear} disabled={t.count === 0}>Clear XI</Button>
+      {keep ? (
+        <Button variant="secondary" compact className="flex-1" onClick={clear} disabled={made === 0 && t.count === RULES.size}>Undo changes</Button>
+      ) : (
+        <Button variant="secondary" compact className="flex-1" onClick={clear} disabled={t.count === 0}>Clear XI</Button>
+      )}
     </div>
   );
 
@@ -177,13 +190,19 @@ function BuilderReady({ home, build, vs }: { home: HomeState; build: BuildState;
       <div className="flex flex-col gap-x-6 gap-y-1 pb-4 pt-5 lg:flex-row lg:items-baseline">
         <h1 className="text-4xl lg:text-5xl">{defending ? "Build your defending XI" : "Build your XI"}</h1>
         <p className="text-muted">
-          {defending
-            ? `The same ₹${RULES.budget}cr and rules, and nobody is off limits.`
+          {defending && keep
+            ? `Change up to ${keep.changes} players from the XI you won with. The same ₹${RULES.budget}cr and rules apply.`
             : vs === null
               ? `Pick 11 players to beat ${opponent.name}’s team. Everyone gets the same ₹${RULES.budget}cr.`
               : `Practise against ${opponent.teamName}. It’s free, and the crown isn’t at stake.`}
         </p>
       </div>
+      {defending && <SetupClock className="mb-4" />}
+      {keep && (
+        <p role="status" className="mb-4 rounded-md border border-rule bg-board p-4">
+          {made === 0 && t.count === RULES.size ? "This is the XI you won with. Remove a player to make a change." : `${made} of ${keep.changes} changes made.`}
+        </p>
+      )}
       {ground && (
         <p className="mb-4 flex items-start gap-2 rounded-md border border-rule bg-board p-3">
           <PitchIcon className="mt-1 size-4 shrink-0 text-muted" />

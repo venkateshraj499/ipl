@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { describe as say } from "@/lib/match/commentary";
 import { groupOf, playMatch, type MatchInput } from "@/lib/match/engine";
-import { bestGround, fitOf, groundFit, helps } from "@/lib/match/fit";
+import { fitOf, groundFit, helps } from "@/lib/match/fit";
 import { GROUND_IDS, GROUNDS, groundOf, type GroundId } from "@/lib/match/grounds";
 import { callToss, type StoredMatch } from "@/lib/match/stored";
 import { catalogue, championXIs } from "@/lib/mock/catalogue";
@@ -95,10 +95,6 @@ describe("ground fit", () => {
   it("scores every ground around the XI's average", () => {
     expect(Object.keys(fit).sort()).toEqual([...GROUND_IDS].sort());
     expect(Math.abs(GROUND_IDS.reduce((s, g) => s + fit[g], 0))).toBeLessThan(1e-6);
-  });
-  it("never suggests the ground the champion won on", () => {
-    const best = bestGround(fit, null);
-    expect(bestGround(fit, best)).not.toBe(best);
   });
   it("labels big gaps", () => {
     expect(fitOf(5)).toBe("suits");

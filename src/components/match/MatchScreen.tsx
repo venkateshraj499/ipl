@@ -8,7 +8,6 @@ import { Scoreboard, type Side as BoardSide } from "@/components/game/Scoreboard
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
 import { LoadError, LoadingRows, Notice } from "@/components/ui/States";
-import { Countdown } from "@/components/ui/Timer";
 import type { GameApi } from "@/lib/api/GameApi";
 import { useGame, useLoad } from "@/lib/api/GameProvider";
 import { heroLine, howOut, scoreText } from "@/lib/match/summary";
@@ -105,11 +104,9 @@ function Play({ match, onChange }: { match: Match; onChange: (m: Match) => void 
   const settle = useCallback(() => {
     api.settle(match.id).then((m) => { setFailed(null); onChange(m); }, () => setFailed("The result isn’t confirmed yet. Check your connection."));
   }, [api, match.id, onChange]);
-  const won = log.result?.winner === "challenger";
-  const mustWait = won && match.kind === "title" && match.outcome === null;
   useEffect(() => {
-    if (pb.finished && match.outcome === null && !mustWait) settle();
-  }, [pb.finished, match.outcome, mustWait, settle]);
+    if (pb.finished && match.outcome === null) settle();
+  }, [pb.finished, match.outcome, settle]);
 
   const decide = useCallback((d: Decision) => {
     setBusy(true);
@@ -145,7 +142,7 @@ function Play({ match, onChange }: { match: Match; onChange: (m: Match) => void 
             </div>
           )}
           {pb.finished ? (
-            <Finished match={match} onConfirm={settle} onReplay={pb.restart} />
+            <Finished match={match} onReplay={pb.restart} />
           ) : breakStep ? (
             <InningsBreak key={breakStep.innings} inn={log.innings[breakStep.innings]!} nextUp={log.innings[breakStep.innings + 1]!} match={match} nameOf={nameOf} onNext={pb.next} />
           ) : (
@@ -169,7 +166,7 @@ function Play({ match, onChange }: { match: Match; onChange: (m: Match) => void 
         open={skipOpen}
         onOpenChange={setSkipOpen}
         title="Skip to the result?"
-        description={match.kind === "title" ? "You’ll see who won now. A title win is still confirmed 2 minutes after the first ball, so skipping gives no head start." : "You’ll miss the rest of the match."}
+        description={match.kind === "title" ? "You’ll see who won now, and the result counts straight away." : "You’ll miss the rest of the match."}
       >
         <div className="flex flex-col gap-3">
           <Button full onClick={() => { setSkipOpen(false); pb.skip(); }}>Skip to result</Button>
@@ -196,10 +193,9 @@ function Controls({ pb, toCall, onSkip }: { pb: Playback; toCall: boolean; onSki
   );
 }
 
-function Finished({ match, onConfirm, onReplay }: { match: Match; onConfirm: () => void; onReplay: () => void }) {
+function Finished({ match, onReplay }: { match: Match; onReplay: () => void }) {
   const won = match.log!.result!.winner === "challenger";
   const title = match.kind === "title";
-  const waiting = match.outcome === null && won && title;
   const star = match.log!.result!.playerOfMatch;
   const p = match.players.find((x) => x.id === star)!;
   const { api } = useGame();
@@ -214,12 +210,6 @@ function Finished({ match, onConfirm, onReplay }: { match: Match; onConfirm: () 
         <h2 className="text-4xl">{won ? (title ? "You’ve beaten the champion" : "You won") : title ? `${match.champion.name} keeps the crown` : `${match.champion.name} won`}</h2>
         <p className="text-muted">Player of the match: <span className="text-chalk">{p.name}</span>{doing && `, ${doing}`}</p>
       </div>
-      {waiting && match.settlesAt !== null && (
-        <div className="flex items-center justify-between gap-4 rounded-md border border-rule px-4 py-3">
-          <span className="font-medium">The crown is yours in</span>
-          <Countdown endsAt={match.settlesAt} label="Time until your title is confirmed" onEnd={onConfirm} />
-        </div>
-      )}
       <div className="flex flex-wrap gap-3">
         <ButtonLink href={`/result/${match.id}`}>See the result</ButtonLink>
         <Button variant="secondary" onClick={onReplay}>Watch again</Button>

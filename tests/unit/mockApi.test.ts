@@ -7,7 +7,8 @@ import { lineupIssues, reconcile } from "@/lib/rules/lineup";
 import { fillXI, teamIssues } from "@/lib/rules/team";
 import { TITLE_RULES } from "@/lib/rules/title";
 import { rng } from "@/lib/match/rng";
-import type { Match } from "@/lib/types";
+import { GROUND_IDS } from "@/lib/match/grounds";
+import { DEFEND, type Match } from "@/lib/types";
 
 const MIN = 60_000;
 const ids = championXIs.ravi.map((p) => p.id);
@@ -91,16 +92,16 @@ describe("starting a title match", () => {
 
 describe("winning", () => {
   beforeEach(() => saved({ force: "win" }));
-  it("is confirmed only 2 minutes after the first ball", async () => {
+  it("takes the crown as soon as the player has seen it", async () => {
     const m = await title();
     expect(m.log!.result!.winner).toBe("challenger");
-    expect((await go(api.settle(m.id))).outcome).toBeNull();
-    expect((await go(api.getHome())).viewerIsChampion).toBe(false);
-    await vi.advanceTimersByTimeAsync(2 * MIN);
     const done = await go(api.settle(m.id));
     expect(done.outcome).toBe("won");
     const h = await go(api.getHome());
     expect(h.viewerIsChampion).toBe(true);
+    expect(h.champion).toMatchObject({ setupStage: "ground", wonOn: "belter" });
+    expect(h.champion.ground).not.toBe("belter");
+    expect(h.champion.setupUntil! - Date.now()).toBeGreaterThan(55_000);
     expect(h.champion.name).toBe("Ravi");
     expect(h.champion.defences).toBe(0);
     expect(h.champion.protectedUntil).toBeNull();
@@ -110,10 +111,30 @@ describe("winning", () => {
     expect(p.titleWins).toBe(1);
     expect(p.history[0]!.outcome).toBe("won");
   });
-  it("is confirmed without the player coming back", async () => {
+  it("is confirmed without the player coming back, once they can't still be watching", async () => {
     await title();
     await vi.advanceTimersByTimeAsync(5 * MIN);
+    expect((await go(api.getHome())).viewerIsChampion).toBe(false);
+    await vi.advanceTimersByTimeAsync(11 * MIN);
     expect((await go(api.getHome())).viewerIsChampion).toBe(true);
+  });
+  it("gives the new champion a ground to pick, then up to 3 players to change", async () => {
+    await go(api.settle((await title()).id));
+    let c = (await go(api.getHome())).champion;
+    expect(await code(api.lockDefence(null, null))).toBe("badRequest");
+    expect(await code(api.pickGround("belter"))).toBe("badRequest");
+    const ground = GROUND_IDS.find((g) => g !== "belter" && g !== c.ground)!;
+    await go(api.pickGround(ground));
+    c = (await go(api.getHome())).champion;
+    expect(c).toMatchObject({ ground, setupStage: "squad" });
+    expect(c.setupUntil! - Date.now()).toBeGreaterThan(115_000);
+    expect(await code(api.pickGround(ground))).toBe("tooLate");
+    const won = c.xi.map((p) => p.id);
+    expect((await go(api.getBuild(DEFEND))).keep).toEqual({ from: won, changes: 3 });
+    const four = fillXI(c.xi.slice(0, 7), catalogue, { locked: new Set(won.slice(7)), lostXIs: [] }, rng(5))!.map((p) => p.id);
+    expect(await code(api.lockDefence(four, null))).toBe("illegalTeam");
+    await go(api.lockDefence(null, null));
+    expect((await go(api.getHome())).champion).toMatchObject({ setupStage: null, setupUntil: null, ground });
   });
   it("comes with a shield when there is one", async () => {
     TITLE_RULES.shieldMinutes = 45;
@@ -220,8 +241,7 @@ describe("profile", () => {
   });
   it("renames the reigning champion", async () => {
     saved({ force: "win" });
-    await title();
-    await vi.advanceTimersByTimeAsync(3 * MIN);
+    await go(api.settle((await title()).id));
     await go(api.rename("Venkat"));
     expect((await go(api.getHome())).champion.name).toBe("Venkat");
   });

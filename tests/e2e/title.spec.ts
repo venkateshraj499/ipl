@@ -9,13 +9,12 @@ for (const size of sizes) {
     await startTitle(page);
     await skipToResult(page);
     await expect(page.getByRole("heading", { name: "You’ve beaten the champion" })).toBeVisible();
-    await age(page, 112_000);
+    // The crown is theirs straight away: no wait after the match.
     await page.getByRole("link", { name: "See the result" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "You’ve beaten Arjun" })).toBeVisible();
-    await expect(page.getByText("The crown is yours in")).toBeVisible();
-    await check(page, errors);
     const moment = page.getByRole("dialog", { name: "You’re No. 1" });
     await expect(moment).toBeVisible({ timeout: 15_000 });
+    await expect(moment.getByRole("timer", { name: "Time left to pick your ground" })).toHaveText(/00:[3-5]\d|01:00/);
+    await expect(moment.getByRole("link", { name: "Pick your ground" })).toBeVisible();
     await page.waitForTimeout(1300);
     await check(page, errors);
     await moment.getByRole("button", { name: "See the result" }).click();

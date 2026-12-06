@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { applyFilters, NO_FILTERS } from "@/components/build/filters";
 import { catalogue, championXIs } from "@/lib/mock/catalogue";
 import { availability, changesNeeded, fillXI, searchKey, tally, teamIssues, type RuleContext } from "@/lib/rules/team";
+import { rng } from "@/lib/match/rng";
 import type { Player } from "@/lib/types";
 
 const make = (id: string, o: Partial<Player> = {}): Player => ({ ...catalogue[0]!, id, name: id, role: "BAT", priceCr: 5, overseas: false, country: "India", keeper: false, bowl: null, bowling: null, bowlPhase: null, partTime: false, position: 4, ...o });
@@ -40,6 +41,27 @@ describe("team rules", () => {
     expect(teamIssues(good(), ctx({ lostXIs: [lost] }))).toEqual(["Change 3 more players from your losing XI."]);
     expect(changesNeeded([...lost].reverse(), [lost])).toBe(3);
     expect(changesNeeded(lost, [["q"], lost])).toBe(3);
+  });
+  test("a new champion changes at most three players from their winning XI", () => {
+    const won = good();
+    const keep = ctx({ keep: { from: new Set(won.map((p) => p.id)), changes: 3 } });
+    const changed = (n: number) => won.map((p, i) => (i >= 1 && i <= n ? make(`n${i}`) : p));
+    expect([0, 1, 2, 3].map((n) => teamIssues(changed(n), keep))).toEqual([[], [], [], []]);
+    expect(teamIssues(changed(4), keep)).toEqual(["Bring back 1 player from your winning XI. You can change only 3."]);
+    // With three changes made and a winner out, only a winner can come back.
+    const ten = changed(3).filter((p) => p.id !== "b5");
+    expect(availability(make("x"), ten, keep)).toEqual({ state: "blocked", reason: "You’ve made all 3 changes" });
+    expect(availability(won[5]!, ten, keep)).toEqual({ state: "open" });
+    expect(availability(make("x"), changed(2).slice(0, 10), keep)).toEqual({ state: "open" });
+  });
+  test("filling a new champion's XI keeps to three changes", () => {
+    const won = championXIs.ravi;
+    const keep = ctx({ keep: { from: new Set(won.map((p) => p.id)), changes: 3 } });
+    for (let s = 0; s < 3; s++) {
+      const xi = fillXI(won.slice(0, 7), catalogue, keep, rng(s))!;
+      expect(teamIssues(xi, keep)).toEqual([]);
+      expect(xi.filter((p) => !keep.keep!.from.has(p.id)).length).toBeLessThanOrEqual(3);
+    }
   });
 });
 

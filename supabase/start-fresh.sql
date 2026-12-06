@@ -14,7 +14,7 @@ begin
 end $$;
 delete from game.matches;
 delete from game.reigns where id <> 'arjun';
-update game.reigns set defences = 0, started_at = now(), ended_at = null, shield_until = null, ground = 'belter', won_on = null, setup_until = null where id = 'arjun';
+update game.reigns set defences = 0, started_at = now(), ended_at = null, shield_until = null, ground = 'belter', won_on = null, setup_until = null, ground_at = null where id = 'arjun';
 delete from game.users where starts_with(id::text, '5a3b1e00-0000-4000-8000-');
 update game.users set attempts = 5, next_attempt_at = null;
 -- Tells open browsers to load the new state.

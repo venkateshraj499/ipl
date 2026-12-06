@@ -8,8 +8,6 @@ import { scoreText } from "./summary";
 // The steps of a match, from the toss to the result. The mock, practice and the game server all use these.
 
 const MIN = 60_000;
-/** A title result is confirmed this long after the first ball, however fast it was watched. */
-export const MATCH_WINDOW = 2 * MIN;
 /** A match left alone this long plays itself out. */
 export const ABANDONED = 15 * MIN;
 
@@ -32,7 +30,11 @@ export function inputOf(m: StoredMatch): MatchInput {
   };
 }
 export const logOf = (m: StoredMatch): MatchLog | null => (m.battingFirst ? playMatch(inputOf(m)) : null);
-export const settlesAt = (m: StoredMatch) => (m.playedAt === null ? null : m.kind === "title" ? m.playedAt + MATCH_WINDOW : m.playedAt);
+/**
+ * When a result counts if its player never finishes watching. A title result normally counts the moment its player has seen it.
+ * Until then nobody else can settle it, so a win doesn't start the new champion's setup while they're still watching.
+ */
+export const dueAt = (m: StoredMatch) => (m.playedAt === null ? null : m.kind === "title" ? m.playedAt + ABANDONED : m.playedAt);
 
 export function scores(log: MatchLog) {
   const total = (side: Side) => scoreText(log.innings.find((i) => i.batting === side)!.score);
@@ -49,7 +51,7 @@ export function view(m: StoredMatch, log = logOf(m)): Match {
       call: m.call, face: m.call === null ? null : m.face, winner: m.tossWinner,
       choice: m.battingFirst === null ? null : m.battingFirst === m.tossWinner ? "bat" : "bowl",
     },
-    everyBowler: m.everyBowler, log, settlesAt: settlesAt(m), outcome: m.outcome, shieldUntil: m.shieldUntil, defencesBefore: m.defencesBefore, mine: true,
+    everyBowler: m.everyBowler, log, outcome: m.outcome, shieldUntil: m.shieldUntil, defencesBefore: m.defencesBefore, mine: true,
   };
 }
 

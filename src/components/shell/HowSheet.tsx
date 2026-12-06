@@ -5,11 +5,13 @@ import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
 import { TITLE_RULES } from "@/lib/rules/title";
 
+const minutes = (n: number) => `${n} ${n === 1 ? "minute" : "minutes"}`;
+
 const rules = [
   "₹100cr, 11 players, at most 4 from overseas, at least 1 keeper and 5 who can bowl.",
   TITLE_RULES.limitAttempts ? "5 attempts. One comes back every 15 minutes. Practice never uses one." : "Challenge as often as you like. Practice is free too.",
   "Lose with an XI and you change at least 3 players before challenging again.",
-  `Each champion picks one of five grounds to defend on, and gets ${TITLE_RULES.setupMinutes} minutes to choose it and their XI. It can’t be the ground they won on.`,
+  `A new champion has ${minutes(TITLE_RULES.groundMinutes)} to pick one of five grounds to defend on, not the one they won on. Then ${minutes(TITLE_RULES.squadMinutes)} to change up to ${TITLE_RULES.squadChanges} players in their XI.`,
   TITLE_RULES.shieldMinutes > 0 ? `A new champion gets a ${TITLE_RULES.shieldMinutes}-minute shield. Ties go to a Super Over.` : "Ties go to a Super Over.",
 ];
 
