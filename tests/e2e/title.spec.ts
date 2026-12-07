@@ -20,6 +20,9 @@ for (const size of sizes) {
     await moment.getByRole("button", { name: "See the result" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Dethroned!" })).toBeVisible();
     await expect(page.getByText("Your title is protected for")).toHaveCount(0);
+    // Ravi starts 4th this week on −1. The crown takes him to 2, level with Meera, who got there first.
+    await expect(page.getByText("+3 points for taking the crown. Still 4th this week, level on points with Meera.")).toBeVisible();
+    await expect(page.getByText("You and Arjun are level, 1–1.")).toBeVisible();
     const why = page.getByRole("region", { name: "Why you won" });
     await expect(why.getByRole("heading", { name: "Your chance of winning" })).toBeVisible({ timeout: 20_000 });
     for (const label of ["Turning point", "What won it", "Was it luck?"]) await expect(why.getByText(label, { exact: false }).first()).toBeVisible();
@@ -43,6 +46,8 @@ for (const size of sizes) {
     await expect(page.getByRole("heading", { level: 1, name: "You hold the crown" })).toBeVisible();
     await check(page, errors);
     await page.goto("/hall-of-fame");
+    await expect(page.getByRole("row", { name: /Champion:\s*Ravi/ })).toBeVisible();
+    await page.getByRole("tab", { name: "Reigns" }).click();
     await expect(page.getByRole("link", { name: /Ravi’s XI/ }).first()).toBeVisible();
   });
 }
@@ -54,6 +59,8 @@ test("losing shows the defence and blocks the same XI until 3 players change", a
   await page.getByRole("link", { name: "See the result" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Crown defended" })).toBeVisible();
   await expect(page.getByText(/Arjun defended the Batting Belter: that’s title defence number 9/)).toBeVisible();
+  await expect(page.getByText("−1 point for the failed challenge. Down to 5th this week, 1 point behind Kabir.")).toBeVisible();
+  await expect(page.getByText("Arjun leads you 2–0.")).toBeVisible();
   const why = page.getByRole("region", { name: "Why you lost" });
   await expect(why.getByText(/against this one/)).toBeVisible({ timeout: 20_000 });
   await expect(why.getByRole("row", { name: /^Top order/ })).toBeHidden();

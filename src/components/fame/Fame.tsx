@@ -2,7 +2,8 @@
 
 import { GroundChip } from "@/components/game/Ground";
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { Tabs } from "radix-ui";
+import { useCallback, useState, type ReactNode } from "react";
 import { PlayerDetails } from "@/components/build/PlayerDetails";
 import { Crown } from "@/components/game/Crown";
 import { ButtonLink } from "@/components/ui/Button";
@@ -11,6 +12,7 @@ import type { GameApi } from "@/lib/api/GameApi";
 import { useLoad } from "@/lib/api/GameProvider";
 import { withVs } from "@/lib/routes";
 import { formatDay, formatHeld, formatPrice, ordinal, type Player, type Reign } from "@/lib/types";
+import { PointsTable } from "./PointsTable";
 
 const useReigns = () => useLoad(useCallback((api: GameApi) => api.getReigns(), []));
 
@@ -21,28 +23,62 @@ const Defences = ({ n, big }: { n: number; big?: boolean }) => (
   </p>
 );
 
+const tab = "min-h-12 flex-1 border-b-2 border-transparent font-display text-xl font-semibold text-muted data-[state=active]:border-chalk data-[state=active]:text-chalk";
+
 export function HallOfFame() {
-  const { state, reload } = useReigns();
-  if (state.status === "error") return <LoadError title="The Hall of Fame didn’t load" onRetry={reload} />;
-  if (state.status === "loading") return <LoadingRows label="Loading the Hall of Fame" />;
-  const { now, reigns } = state.data;
-  const best = [...reigns].sort((a, b) => b.defences - a.defences)[0]!;
   return (
     <div className="flex flex-col gap-8 py-8">
       <div className="flex flex-col gap-2">
         <h1 className="text-5xl sm:text-6xl">Hall of Fame</h1>
-        <p className="max-w-prose text-lg">Every team that has held the crown, and who took it from them.</p>
+        <p className="max-w-prose text-lg">Who’s top of the table, and every team that has held the crown.</p>
       </div>
+      <Tabs.Root defaultValue="table">
+        <Tabs.List aria-label="Hall of Fame" className="flex border-b border-rule sm:max-w-sm">
+          <Tabs.Trigger value="table" className={tab}>Table</Tabs.Trigger>
+          <Tabs.Trigger value="reigns" className={tab}>Reigns</Tabs.Trigger>
+        </Tabs.List>
+        <Tabs.Content value="table" className="pt-6"><PointsTable /></Tabs.Content>
+        <Tabs.Content value="reigns" className="pt-6"><Reigns /></Tabs.Content>
+      </Tabs.Root>
+    </div>
+  );
+}
 
-      {reigns.length > 1 && <section aria-labelledby="longest" className="flex flex-wrap items-center justify-between gap-4 rounded-md border-4 border-board-raised bg-board p-5">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 id="longest" className="text-xl font-medium text-crown">Longest reign</h2>
-          <p className="font-display text-4xl font-semibold">{best.teamName}</p>
-          <p className="text-muted">{best.name}, {formatHeld((best.to ?? now) - best.from)} at No. 1</p>
-          <Link href={`/hall-of-fame/${best.id}`} className="flex min-h-11 items-center self-start font-semibold underline underline-offset-4">See the team</Link>
+function Record({ id, title, r, value, children }: { id: string; title: string; r: Reign; value: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="flex flex-wrap items-center justify-between gap-4 rounded-md border-4 border-board-raised bg-board p-5">
+      <div className="flex min-w-0 flex-col gap-1">
+        <h2 id={id} className="text-xl font-medium text-crown">{title}</h2>
+        <p className="font-display text-4xl font-semibold">{r.teamName}</p>
+        <p className="text-muted">{r.name}, {value}</p>
+        <Link href={`/hall-of-fame/${r.id}`} className="flex min-h-11 items-center self-start font-semibold underline underline-offset-4">See the team<span className="sr-only">: {r.teamName}</span></Link>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Reigns() {
+  const { state, reload } = useReigns();
+  if (state.status === "error") return <LoadError title="The reigns didn’t load" onRetry={reload} />;
+  if (state.status === "loading") return <LoadingRows label="Loading the reigns" />;
+  const { now, reigns } = state.data;
+  const held = (r: Reign) => (r.to ?? now) - r.from;
+  const most = [...reigns].sort((a, b) => b.defences - a.defences || held(b) - held(a))[0]!;
+  const longest = [...reigns].sort((a, b) => held(b) - held(a))[0]!;
+  return (
+    <div className="flex flex-col gap-8">
+      {reigns.length > 1 && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Record id="most" title="Most defences in a reign" r={most} value={`${formatHeld(held(most))} at No. 1`}><Defences n={most.defences} big /></Record>
+          <Record id="longest" title="Longest reign" r={longest} value={`${longest.defences} ${longest.defences === 1 ? "defence" : "defences"}`}>
+            <p className="flex shrink-0 flex-col items-center">
+              <span className="rounded-sm bg-ground px-3 text-center font-display text-5xl font-bold leading-[1.1] text-crown">{formatHeld(held(longest))}</span>
+              <span className="mt-1 text-sm text-muted">{longest.to === null ? "and counting" : "at No. 1"}</span>
+            </p>
+          </Record>
         </div>
-        <Defences n={best.defences} big />
-      </section>}
+      )}
 
       <section aria-labelledby="reigns">
         <h2 id="reigns" className="pb-2 text-3xl">Every reign</h2>

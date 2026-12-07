@@ -13,6 +13,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { LoadError, LoadingRows } from "@/components/ui/States";
 import { Countdown } from "@/components/ui/Timer";
 import { Toast } from "@/components/ui/Toast";
+import { Rivals } from "./Rivals";
 import type { GameApi } from "@/lib/api/GameApi";
 import { useGame, useLoad } from "@/lib/api/GameProvider";
 import { LIVE } from "@/lib/backend";
@@ -103,6 +104,8 @@ function Ready({ p, reload }: { p: ProfileData; reload: () => void }) {
               ))}
             </dl>
           </Section>
+
+          {p.viewer && <Rivals />}
 
           <Section id="history" title="Matches">
             {p.history.length === 0 ? (

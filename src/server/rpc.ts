@@ -65,6 +65,7 @@ export async function rpc(sql: Sql, session: Session, method: unknown, args: unk
     case "pickGround": return game.pickGround(sql, me(), oneOf(a, GROUND_IDS));
     case "lockDefence": return game.lockDefence(sql, me(), a === null ? null : ids(a, 11), lineup(b));
     case "getReigns": return game.getReigns(sql);
+    case "getLeague": return game.getLeague(sql, user);
     case "getPracticeTeams": return game.getPracticeTeams(sql);
     case "getProfile": return user ? game.getProfile(sql, user) : null;
     case "signIn": {

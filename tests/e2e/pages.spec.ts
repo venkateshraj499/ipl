@@ -25,7 +25,7 @@ for (const size of sizes) {
   }
 }
 
-for (const [url, text] of [["/practice", "Practice teams didn’t load"], ["/hall-of-fame", "The Hall of Fame didn’t load"], ["/profile", "Your profile didn’t load"], ["/setup", "Your XI didn’t load"], ["/match/preview", "The match didn’t load"]] as const) {
+for (const [url, text] of [["/practice", "Practice teams didn’t load"], ["/hall-of-fame", "The table didn’t load"], ["/profile", "Your profile didn’t load"], ["/setup", "Your XI didn’t load"], ["/match/preview", "The match didn’t load"]] as const) {
   test(`${url} says when loading fails and can retry`, async ({ page }) => {
     await open(page, url, { scenario: "error" });
     await expect(page.getByRole("heading", { level: 1, name: text })).toBeVisible();
@@ -64,6 +64,7 @@ test("a guest plays a whole practice match without signing in", async ({ page })
 
 test("a past reign leads to practice against it", async ({ page }) => {
   await open(page, "/hall-of-fame", { scenario: "champion" });
+  await page.getByRole("tab", { name: "Reigns" }).click();
   await page.getByRole("link", { name: /Arjun’s Invincibles/ }).first().click();
   const xi = page.getByRole("region", { name: "The XI" }).getByRole("button");
   await expect(xi).toHaveCount(11);

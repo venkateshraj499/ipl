@@ -2,7 +2,7 @@ import { reviewMatch } from "@/lib/match/review";
 import { callToss, chooseInnings, decided, dueAt, everyBowler, inputOf, logOf, scores, shortMargin, started, view } from "@/lib/match/stored";
 import { catalogue } from "@/lib/players";
 import { NO_LIMIT } from "@/lib/rules/title";
-import { type BuildState, type Coin, type Decision, DEFEND, type GroundId, type HomeState, type Lineup, type MatchReview, type Match, type MatchMode, type MatchSummary, type PracticeTeam, type Profile, type Reign } from "@/lib/types";
+import { type BuildState, type Coin, type Decision, DEFEND, type GroundId, type HomeState, type League, type Lineup, type MatchReview, type Match, type MatchMode, type MatchSummary, type PracticeTeam, type Profile, type Reign } from "@/lib/types";
 import type { ServerBuild } from "@/server/game";
 import { GameError, type GameApi, type GameErrorCode } from "./GameApi";
 import { loadLocal, newPractice, type PracticeMatch, saveLocal, settlePractice } from "./practice";
@@ -197,6 +197,9 @@ export class LiveGameApi implements GameApi {
 
   getReigns(): Promise<{ now: number; reigns: Reign[] }> {
     return rpc("getReigns");
+  }
+  getLeague(): Promise<League> {
+    return rpc("getLeague");
   }
   getPracticeTeams(): Promise<PracticeTeam[]> {
     return rpc("getPracticeTeams");

@@ -4,11 +4,11 @@ import { reviewMatch } from "@/lib/match/review";
 import { rng } from "@/lib/match/rng";
 import { ABANDONED, callToss, chooseInnings, decided, dueAt, everyBowler, finished, inputOf, logOf, scores, shortMargin, started, view, type StoredMatch as Stored } from "@/lib/match/stored";
 import { catalogue, championXIs } from "@/lib/mock/catalogue";
-import { ARJUN, ARJUN_HELD, playersOf, practiceTeams, sampleMatches } from "@/lib/mock/fixtures";
+import { ARJUN, ARJUN_HELD, playersOf, practiceTeams, sampleLeague, sampleMatches } from "@/lib/mock/fixtures";
 import { autoLineup, lineupIssues, reconcile } from "@/lib/rules/lineup";
 import { changesMade, fillXI, teamIssues } from "@/lib/rules/team";
 import { MAX_ATTEMPTS, NO_LIMIT, TITLE_RULES } from "@/lib/rules/title";
-import { type Attempts, type BuildState, type Challenge, type Champion, type Coin, type Decision, DEFEND, type GroundId, type HomeState, type Lineup, type MatchReview, type Match, type MatchMode, type MatchOutcome, type MatchSummary, type Opponent, type PracticeTeam, type Profile, type Reign, type Side, type TeamSheet } from "@/lib/types";
+import { type Attempts, type BuildState, type Challenge, type Champion, type Coin, type Decision, DEFEND, type GroundId, type HomeState, type League, type LeagueResult, type Lineup, type MatchReview, type Match, type MatchMode, type MatchOutcome, type MatchSummary, type Opponent, type PracticeTeam, type Profile, type Reign, type Side, type TeamSheet } from "@/lib/types";
 import { GameError, type GameApi } from "./GameApi";
 
 export const scenarios = {
@@ -498,6 +498,30 @@ export class MockGameApi implements GameApi {
     return { now, reigns: [...current, arjun] };
   }
 
+  async getLeague(): Promise<League> {
+    const s = await this.read();
+    const now = Date.now();
+    const champ = championOf(s, now);
+    const people: League["people"] = [];
+    const named = new Map<string, number>();
+    const person = (name: string) => {
+      if (!named.has(name)) named.set(name, people.push({ name, teamName: `${name}’s XI`, you: false, champion: name === champ.name && !isMine(s) && !s.title }) - 1);
+      return named.get(name)!;
+    };
+    const results: LeagueResult[] = sampleLeague.map(([challenger, champion, won, hours], i) => ({ id: `league-${i}`, challenger: person(challenger), champion: person(champion), won, at: now - hours * HOUR }));
+    if (s.viewer) {
+      const me = people.push({ name: s.viewer, teamName: s.teamName ?? `${s.viewer}’s XI`, you: true, champion: isMine(s) || Boolean(s.title) }) - 1;
+      const mine = allMatches(s, now).filter((m) => m.kind === "title" && (m.outcome === "won" || m.outcome === "lost"));
+      for (const m of mine) results.push({ id: m.id, challenger: me, champion: person(m.champion.name), won: m.outcome === "won", at: m.settledAt ?? m.startedAt });
+      // The preview's champion states start with the crown already won, and some defences in the champion state.
+      if (isMine(s) && !mine.some((m) => m.outcome === "won")) {
+        results.push({ id: "w", challenger: me, champion: person(ARJUN.name), won: true, at: champ.since });
+        if (s.shieldUntil === null) results.push({ id: "m2", challenger: person("Sana"), champion: me, won: false, at: now - 40 * MIN }, { id: "m1", challenger: person("Dev"), champion: me, won: false, at: now - 18 * MIN });
+      }
+    }
+    return { now, people, results: results.sort((a, b) => a.at - b.at) };
+  }
+
   async getPracticeTeams(): Promise<PracticeTeam[]> {
     const { reigns } = await this.getReigns();
     const level = (x: number) => (x < 33 ? "Easy" : x < 40 ? "Medium" : "Hard") as PracticeTeam["level"];
@@ -525,7 +549,7 @@ export class MockGameApi implements GameApi {
       viewer: s.viewer ? { name: s.viewer, teamName: s.teamName ?? null } : null,
       titleWins,
       bestReign: mine ? c.defences : 0,
-      played: history.length,
+      played: history.filter((h) => h.outcome !== "exhibition").length,
       won: history.filter((h) => h.outcome === "won").length,
       history,
       lastLostXI: s.viewer && lostXIs(s)[0] ? playersOf(lostXIs(s)[0]!) : null,

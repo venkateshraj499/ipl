@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { catalogue, playersOf } from "@/lib/players";
 import { TITLE_RULES } from "@/lib/rules/title";
-import type { BuildState, Decision, HomeState, Match, PracticeTeam, Profile, Reign } from "@/lib/types";
+import type { BuildState, Decision, HomeState, League, Match, PracticeTeam, Profile, Reign } from "@/lib/types";
 import { rng } from "@/lib/match/rng";
 import { fillXI } from "@/lib/rules/team";
 import { attempts, browser, endShield, force, pool, reset, result, start, toss, xiFor } from "./setup";
@@ -448,6 +448,35 @@ describe("the crown", () => {
     await expect(b.call("getBuild", reigns[0]!.id)).rejects.toEqual(code("notFound"));
     await a.call("rename", "Asha R");
     expect((await home(b)).champion).toMatchObject({ name: "Asha R", teamName: "Asha R’s XI" });
+  });
+
+  it("lists the title results that count for the table, without exhibitions or user ids", async () => {
+    const a = await browser(sql, "Asha");
+    const b = await browser(sql, "Bina");
+    const x = await result(sql, a, "challenger", 60_000);
+    const y = await result(sql, b, "challenger", 60_000);
+    await force(sql, x, "challenger", -2000);
+    await force(sql, y, "challenger", -1000);
+    expect((await a.call<Match>("settle", x)).outcome).toBe("won");
+    expect((await b.call<Match>("settle", y)).outcome).toBe("exhibition");
+    const c = await browser(sql, "Chitra");
+    const z = await result(sql, c, "champion");
+    await home(c);
+    const l = await b.call<League>("getLeague");
+    const asha = l.people.findIndex((p) => p.name === "Asha");
+    const chitra = l.people.findIndex((p) => p.name === "Chitra");
+    expect(l.people).toHaveLength(2);
+    expect(l.people[asha]).toEqual({ name: "Asha", teamName: "Asha’s XI", you: false, champion: true });
+    expect(l.people[chitra]).toEqual({ name: "Chitra", teamName: "Chitra’s XI", you: false, champion: false });
+    // Arjun is a sample champion: his defence would go to no one.
+    expect(l.results).toEqual([
+      { id: x, challenger: asha, champion: null, won: true, at: expect.any(Number) },
+      { id: z, challenger: chitra, champion: asha, won: false, at: expect.any(Number) },
+    ]);
+    expect(l.results[0]!.at).toBeLessThanOrEqual(l.results[1]!.at);
+    expect((await a.call<League>("getLeague")).people[asha]!.you).toBe(true);
+    // An exhibition isn't a match played, so it doesn't drag down the win rate.
+    expect(await b.call<Profile>("getProfile")).toMatchObject({ played: 0, won: 0 });
   });
 
   it("lets a user name their team, and keeps it through a rename", async () => {

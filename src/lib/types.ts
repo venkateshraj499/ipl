@@ -203,6 +203,13 @@ export type Profile = {
   reign: { defences: number; since: number; protectedUntil: number | null } | null;
 };
 
+/** Someone with a title result that counts. People are referred to by their place in `League.people`, so user ids stay private. */
+export type LeaguePerson = { name: string; teamName: string; you: boolean; champion: boolean };
+/** A title match that counted: won or lost, never an exhibition. `champion` is null for a sample champion. */
+export type LeagueResult = { id: string; challenger: number; champion: number | null; won: boolean; at: number };
+/** Every counted title result, oldest first, for the tables. */
+export type League = { now: number; people: LeaguePerson[]; results: LeagueResult[] };
+
 export type InningsScore = { runs: number; wickets: number; balls: number };
 
 export type SetupStage = "ground" | "squad";

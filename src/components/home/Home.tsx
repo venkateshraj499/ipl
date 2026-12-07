@@ -13,6 +13,7 @@ import { ChallengePanel } from "./ChallengePanel";
 import { ChampionBoard } from "./ChampionBoard";
 import { HowItWorks } from "./HowItWorks";
 import { RecentChallenges } from "./RecentChallenges";
+import { TableTop } from "./TableTop";
 
 function headline({ champion: c, viewerIsChampion }: HomeState): [string, string] {
   if (viewerIsChampion && c.setupStage === "ground") return ["You hold the crown", "Pick the ground you’ll defend on. If you don’t in time, one is picked for you and you keep your winning XI."];
@@ -124,7 +125,12 @@ export function Home() {
 
       <div className="flex flex-col gap-14 pt-4">
         <HowItWorks />
-        {data && <RecentChallenges items={data.recent} now={data.now} />}
+        {data && (
+          <div className="grid gap-14 lg:grid-cols-2 lg:gap-16">
+            <TableTop />
+            <RecentChallenges items={data.recent} now={data.now} />
+          </div>
+        )}
         <p className="text-sm text-muted">
           {LIVE ? "Beta version. Some champions and challenges are samples." : "Preview version. Users and results are samples."} Player ratings use ball-by-ball data from <a className="underline underline-offset-4" href="https://cricsheet.org">Cricsheet</a> (<a className="underline underline-offset-4" href="https://opendatacommons.org/licenses/by/1-0/">ODC-BY</a>) and player facts from <a className="underline underline-offset-4" href="https://en.wikipedia.org">Wikipedia</a>.
         </p>

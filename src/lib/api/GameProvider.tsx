@@ -65,6 +65,10 @@ export function useLoad<T>(fetch: (api: GameApi) => Promise<T>, live = true) {
   return { state, setState, reload };
 }
 
+const league = (api: GameApi) => api.getLeague();
+/** Every counted title result, for the points table, head-to-heads and the line after a match. */
+export const useLeague = () => useLoad(league);
+
 /** Catalogue, opponent, draft and lineup for building a team. `vs` is a practice opponent, or null for the title. */
 export function useBuild(vs: string | null) {
   const fetch = useCallback((api: GameApi) => api.getBuild(vs), [vs]);

@@ -24,6 +24,7 @@ import { TeamNameSheet } from "@/components/shell/TeamNameSheet";
 import { SetupClock, SetupLink } from "@/components/defend/SetupClock";
 import { ShareSheet } from "./ShareSheet";
 import { Summary } from "./Summary";
+import { TableLine } from "./TableLine";
 import { YourCalls } from "./YourCalls";
 
 export function Result({ id }: { id: string }) {
@@ -174,6 +175,7 @@ function ResultReady({ match }: { match: Match }) {
             <h1 className={`text-6xl font-bold leading-[0.95] sm:text-7xl ${w.tone === "win" ? "text-crown" : ""}`}>{w.title}</h1>
             <p className="max-w-md text-lg">{w.text}</p>
           </div>
+          {match.mine && match.kind === "title" && (match.outcome === "won" || match.outcome === "lost") && <TableLine matchId={match.id} />}
           {w.tone === "win" && <SetupClock />}
           {w.tone === "win" && match.shieldUntil !== null && (
             <div className="flex max-w-md items-center justify-between gap-4 rounded-md border border-rule bg-board px-4 py-3">

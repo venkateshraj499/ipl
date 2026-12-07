@@ -1,4 +1,4 @@
-import type { BuildState, Coin, Decision, GroundId, HomeState, Lineup, MatchReview, Match, MatchMode, PracticeTeam, Profile, Reign } from "@/lib/types";
+import type { BuildState, Coin, Decision, GroundId, HomeState, League, Lineup, MatchReview, Match, MatchMode, PracticeTeam, Profile, Reign } from "@/lib/types";
 
 export type GameErrorCode = "signIn" | "isChampion" | "shield" | "setup" | "noAttempts" | "matchOpen" | "illegalTeam" | "notFound" | "tooLate" | "badRequest";
 
@@ -34,6 +34,8 @@ export interface GameApi {
   getReview(id: string): Promise<MatchReview>;
 
   getReigns(): Promise<{ now: number; reigns: Reign[] }>;
+  /** Every title result that counts, for the points table and head-to-heads. */
+  getLeague(): Promise<League>;
   getPracticeTeams(): Promise<PracticeTeam[]>;
   getProfile(): Promise<Profile>;
 

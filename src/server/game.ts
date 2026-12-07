@@ -10,7 +10,7 @@ import { lineupIssues, reconcile } from "@/lib/rules/lineup";
 import { changesMade, teamIssues } from "@/lib/rules/team";
 import { MAX_ATTEMPTS, NO_LIMIT, TITLE_RULES } from "@/lib/rules/title";
 import { practiceTeams } from "@/lib/starters";
-import { type Attempts, type BuildState, type Challenge, type Champion, type SetupStage, type Coin, DEFEND, type Decision, type DecisionPoint, type HomeState, type Lineup, type Match, type MatchLog, type MatchMode, type MatchOutcome, type MatchSummary, type Opponent, type PracticeTeam, type Profile, type Reign, type Side } from "@/lib/types";
+import { type Attempts, type BuildState, type Challenge, type Champion, type SetupStage, type Coin, DEFEND, type Decision, type DecisionPoint, type HomeState, type League, type Lineup, type Match, type MatchLog, type MatchMode, type MatchOutcome, type MatchSummary, type Opponent, type PracticeTeam, type Profile, type Reign, type Side } from "@/lib/types";
 import type { Db, Sql } from "./db";
 import type { User } from "./users";
 
@@ -419,6 +419,28 @@ export async function getReigns(sql: Sql): Promise<{ now: number; reigns: Reign[
   });
 }
 
+/** Every title result that counts, oldest first. Exhibitions don't. People go by position, so user ids stay on the server. */
+export async function getLeague(sql: Sql, user: User | null): Promise<League> {
+  return settled(sql, async () => {
+    const [now, rows, reign] = await Promise.all([
+      clock(sql),
+      sql<{ id: string; challenger: string; champion: string | null; won: boolean; at: Date }[]>`
+        select m.id, m.user_id as challenger, r.user_id as champion, m.outcome = 'won' as won, m.settled_at as at
+        from matches m join reigns r on r.id = m.reign_id
+        where m.outcome in ('won', 'lost') order by m.settled_at, m.id`,
+      currentReign(sql),
+    ]);
+    const ids = [...new Set(rows.flatMap((r) => (r.champion ? [r.challenger, r.champion] : [r.challenger])))];
+    const users = ids.length ? await sql<{ id: string; name: string; team_name: string | null }[]>`select id, name, team_name from users where id = any(${ids}::uuid[])` : [];
+    const index = new Map(users.map((u, i) => [u.id, i]));
+    return {
+      now,
+      people: users.map((u) => ({ name: u.name, teamName: u.team_name ?? teamName(u.name), you: u.id === user?.id, champion: u.id === reign.user_id })),
+      results: rows.map((r) => ({ id: r.id, challenger: index.get(r.challenger)!, champion: r.champion === null ? null : (index.get(r.champion) ?? null), won: r.won, at: ms(r.at) })),
+    };
+  });
+}
+
 const level = (x: number): PracticeTeam["level"] => (x < 33 ? "Easy" : x < 40 ? "Medium" : "Hard");
 export async function getPracticeTeams(sql: Sql): Promise<PracticeTeam[]> {
   return settled(sql, async () => {
@@ -437,7 +459,7 @@ export async function getProfile(sql: Sql, user: User): Promise<Profile> {
       clock(sql),
       freshUser(sql, user.id),
       sql<MatchRow[]>`select id, champion_name, challenger_score, champion_score, margin, outcome, settled_at, challenger_order from matches where user_id = ${user.id} and outcome is not null order by settled_at desc limit ${HISTORY}`,
-      sql<{ played: number; won: number }[]>`select count(*)::int as played, (count(*) filter (where outcome = 'won'))::int as won from matches where user_id = ${user.id} and outcome is not null`,
+      sql<{ played: number; won: number }[]>`select count(*)::int as played, (count(*) filter (where outcome = 'won'))::int as won from matches where user_id = ${user.id} and outcome in ('won', 'lost')`,
       sql<{ best: number }[]>`select coalesce(max(defences), 0)::int as best from reigns where user_id = ${user.id}`,
       currentReign(sql),
     ]);
