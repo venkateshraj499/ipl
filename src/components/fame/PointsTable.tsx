@@ -49,6 +49,37 @@ function Leader({ title, lead, unit }: { title: string; lead: { names: string[];
   );
 }
 
+const RULES = [
+  { points: POINTS.crown, what: "Take the crown", how: "Beat the champion." },
+  { points: POINTS.defence, what: "Each defence", how: "Your XI beats a challenger while you hold the crown." },
+  { points: POINTS.failed, what: "Each failed attempt", how: "You challenge for the crown and lose. That point goes to the champion." },
+];
+
+/** The scoring in full, with the top row worked through as an example. */
+function HowPoints({ example: r }: { example: Standing | undefined }) {
+  return (
+    <div className="flex flex-col gap-3 rounded-md border border-rule p-4">
+      <h3 className="text-xl font-medium">How points work</h3>
+      <ul className="grid gap-3 sm:grid-cols-3">
+        {RULES.map((x) => (
+          <li key={x.what} className="flex items-start gap-3">
+            <span className={`min-w-12 rounded-sm px-2 text-center font-display text-2xl font-bold ${x.points > 0 ? "bg-board-raised" : "border border-ball-text text-ball-text"}`}>{x.points > 0 ? `+${x.points}` : signed(x.points)}</span>
+            <span>
+              <span className="block font-semibold">{x.what}</span>
+              <span className="block text-sm text-muted">{x.how}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {r && (
+        <p className="text-sm text-muted">
+          For example, {r.name}: {r.crowns} {r.crowns === 1 ? "crown" : "crowns"} × {POINTS.crown} + {r.defences} {r.defences === 1 ? "defence" : "defences"} − {r.failed} failed = <span className="font-semibold text-chalk">{signed(r.points)} points</span>.
+        </p>
+      )}
+    </div>
+  );
+}
+
 const num = "px-1.5 py-3 text-right font-display text-xl tabular-nums sm:px-2";
 const wide = "hidden sm:table-cell";
 
@@ -76,6 +107,7 @@ export function PointsTable() {
 
       <section aria-labelledby="points" className="flex flex-col gap-3">
         <h2 id="points" className="text-3xl">Points table</h2>
+        <HowPoints example={rows[0]} />
         {rows.length === 0 ? (
           <div className="flex flex-col items-start gap-3 rounded-md bg-board p-5">
             <p>{w === "today" ? "No title matches yet today. Be the first on today’s table." : "No title matches yet."}</p>
@@ -93,7 +125,7 @@ export function PointsTable() {
                   <th scope="col" className={`${wide} px-2 py-2 text-right font-medium`}>Played</th>
                   <th scope="col" className="px-1.5 py-2 text-right font-medium sm:px-2">Crowns</th>
                   <th scope="col" className="px-1.5 py-2 text-right font-medium sm:px-2"><span className="sm:hidden" aria-hidden>Def</span><span className="max-sm:sr-only">Defences</span></th>
-                  <th scope="col" className={`${wide} px-2 py-2 text-right font-medium`}>Failed</th>
+                  <th scope="col" className="px-1.5 py-2 text-right font-medium sm:px-2"><span className="sm:hidden" aria-hidden>Fail</span><span className="max-sm:sr-only">Failed</span></th>
                   <th scope="col" className={`${wide} px-2 py-2 text-right font-medium`}>Win %</th>
                   <th scope="col" className="px-1.5 py-2 text-right font-medium sm:px-2">Pts</th>
                 </tr>
@@ -110,7 +142,7 @@ export function PointsTable() {
                     <td className={`${num} ${wide}`}>{r.challenges}</td>
                     <td className={num}>{r.crowns}</td>
                     <td className={num}>{r.defences}</td>
-                    <td className={`${num} ${wide}`}>{r.failed}</td>
+                    <td className={num}>{r.failed}</td>
                     <td className={`${num} ${wide}`}>{r.winRate === null ? "–" : `${Math.round(r.winRate * 100)}%`}</td>
                     <td className={`${num} font-bold`}>{signed(r.points)}</td>
                   </tr>
@@ -120,8 +152,7 @@ export function PointsTable() {
           </div>
         )}
         <p className="text-sm text-muted">
-          {POINTS.crown} points for taking the crown, {POINTS.defence} for each defence, and {signed(POINTS.failed)} for a failed challenge: that point goes to the champion.
-          {w === "today" ? " Today starts at midnight India time." : w === "week" ? " Counts the last 7 days, so everyone can catch up." : ""} Exhibition matches don’t count.
+          {w === "today" ? "Today starts at midnight India time. " : w === "week" ? "Counts the last 7 days, so everyone can catch up. " : ""}Exhibition matches, played after someone else already took the crown, don’t count.
         </p>
       </section>
     </div>
